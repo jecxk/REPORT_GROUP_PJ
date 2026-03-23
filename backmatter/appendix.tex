@@ -1,0 +1,74 @@
+\chapter*{APPENDIX}
+\addcontentsline{toc}{chapter}{APPENDIX}
+
+\textbf{Mobile Application Prototype}
+
+The full project also includes a lightweight mobile prototype used to visualize outputs from the computer vision pipeline. This component is not the main technical contribution of the report, but it is included here to show how model predictions can be presented to an end user in a simple demonstration setting.
+
+\vspace{0.5em}
+\textbf{Demonstration Workflow}
+
+\textbf{Authentication and entry point.}
+The application begins with a login interface that allows the user to sign in or create an account. This confirms that the demonstration client can communicate correctly with the backend endpoints.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.33\textwidth]{images/demo.png}
+  \caption{Login screen of the prototype demonstration client.}
+  \label{fig:demo_login}
+\end{figure}
+
+\textbf{Monitoring and snapshot refresh.}
+After login, the user enters the main monitoring screen. The interface allows snapshot refresh, alert history review, and logout. In the current prototype, the refresh action is mainly used to validate that the backend is responding correctly and that the inference pipeline can return processed outputs.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.33\textwidth]{images/demo1.png}
+  \caption{Main monitoring interface used during prototype demonstration.}
+  \label{fig:demo_main}
+\end{figure}
+
+\textbf{Alert generation and evidence logging.}
+When a smoking event is detected by the pipeline, the client receives an alert signal and displays a notification. At the same time, the backend stores a record containing at least a timestamp, confidence score, and annotated visual evidence.
+
+\textbf{Alert history review.}
+The alert history screen lists recorded detections in chronological order. Each entry includes a preview image and basic metadata. This validates the full loop from detection to storage and later retrieval.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.33\textwidth]{images/demo2.png}
+  \caption{Alert history view with logged events, timestamps, confidence scores, and annotated frame previews.}
+  \label{fig:demo_history}
+\end{figure}
+
+\vspace{0.5em}
+\textbf{Observed Behaviour}
+
+The prototype remains responsive in normal use. Requests are executed asynchronously so that the interface does not freeze while the backend performs inference.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{0.28\textwidth}p{0.62\textwidth}@{}}
+\toprule
+\textbf{Demo step} & \textbf{Expected output} \\
+\midrule
+Login / Register & Authentication succeeds; user can access the main screen. \\
+Refresh snapshot & A new processed frame is fetched and displayed correctly. \\
+Smoke alert & A visible notification appears when a smoking event is detected. \\
+History retrieval & Alert list loads correctly with timestamps, confidence, and images. \\
+Logout & Session ends cleanly and returns to the login screen. \\
+\bottomrule
+\end{tabular}
+\caption{Checklist used to validate the prototype demonstration workflow.}
+\label{tab:demo_checklist}
+\end{table}
+
+\vspace{0.5em}
+\textbf{Limitations in Demonstration Mode}
+
+The prototype also reveals several practical limitations. Look alike objects can still occasionally generate moderate confidence alerts under blur or partial occlusion, especially when the visual crop is ambiguous. Repeated detections across neighbouring frames may also produce near duplicate history entries for the same event.
+
+\vspace{0.5em}
+\textbf{Summary}
+
+The mobile prototype confirms that the inference service can be connected to a lightweight user interface for demonstration purposes. However, in this report, it should be understood as a supplementary presentation layer built on top of the computer vision pipeline rather than as a primary research contribution.

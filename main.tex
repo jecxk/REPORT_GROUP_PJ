@@ -1,0 +1,105 @@
+\documentclass[11pt,a4paper]{report}
+
+% ============== Page Setup ==============
+\usepackage[a4paper,top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
+
+% ============== Packages ==============
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{grffile}
+\usepackage{pdflscape}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{adjustbox}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{setspace}
+\usepackage{subcaption}
+\usepackage{caption}
+
+% ============== Hyperref ==============
+\hypersetup{
+  colorlinks=true,
+  linkcolor=black,
+  urlcolor=blue,
+  citecolor=black
+}
+
+% ============== Typography / Spacing ==============
+\setstretch{1.15}
+\setlength{\parskip}{6pt}
+\setlength{\parindent}{0pt}
+
+% ============== Rename headings ==============
+\renewcommand{\contentsname}{Index of Contents}
+\renewcommand{\listfigurename}{LIST OF FIGURES}
+\renewcommand{\listtablename}{LIST OF TABLES}
+
+% ============== Chapter style ==============
+\renewcommand{\thechapter}{\Roman{chapter}}
+\titleformat{\chapter}[hang]
+  {\bfseries\Large}
+  {\thechapter/}
+  {1em}
+  {}
+\titlespacing*{\chapter}{0pt}{-6pt}{12pt}
+
+% ============== Header / Footer ==============
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Detection of Smoking Behavior in Educational Environments}
+\rhead{Group Project Report}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{14.5pt}
+
+\begin{document}
+
+% === COVER PAGE ===
+\input{frontmatter/titlepage}
+
+% === FRONT MATTER ===
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\input{frontmatter/acknowledgement}
+\input{frontmatter/abstract}
+\input{frontmatter/abbreviations}
+
+\clearpage
+
+% === LISTS ===
+\phantomsection
+\addcontentsline{toc}{chapter}{LIST OF FIGURES}
+\listoffigures
+\clearpage
+
+\phantomsection
+\addcontentsline{toc}{chapter}{LIST OF TABLES}
+\listoftables
+\clearpage
+
+% === TABLE OF CONTENTS ===
+\phantomsection
+\tableofcontents
+\clearpage
+
+% === MAIN MATTER ===
+\pagenumbering{arabic}
+
+\input{chapters/1_introduction}
+\input{chapters/2_methodology}
+\input{chapters/3_results}
+\input{chapters/4_discussion}
+\input{chapters/5_conclusion}
+
+% === BACK MATTER ===
+\input{backmatter/references}
+\appendix
+\input{backmatter/appendix}
+
+\end{document}

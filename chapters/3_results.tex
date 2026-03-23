@@ -1,0 +1,303 @@
+% ============== III. EXPERIMENTS AND RESULTS ==================
+
+\chapter{Experiments and Results}
+
+\section{Experimental Setup}
+
+\subsection{Hardware and Software Environment}
+
+All experiments were carried out in a consistent setup to ensure fair comparison across training runs and evaluation stages. Model training and inference were conducted on a workstation equipped with an NVIDIA GeForce RTX 3060 GPU with 12GB VRAM and an Intel Core i7 CPU. The software environment includes Python 3.10, PyTorch 2.1, and the Ultralytics YOLOv11 framework for both detection and classification components.
+
+Although the full prototype also includes a mobile demonstration client, the main experimental focus of this chapter is the computer vision pipeline itself. Therefore, the hardware and software environment reported here primarily refers to the training and evaluation setup for the detection and verification models.
+
+\subsection{Evaluation Metrics}
+
+The smoking detection system is evaluated at two levels: the stage specific model level and the final decision level of the pipeline.
+
+For the verification classifier, which acts as the final binary decision gate, we report standard classification metrics:
+\begin{itemize}
+    \item \textbf{Accuracy}, which reflects the proportion of correct predictions across both classes.
+    \item \textbf{Precision}, defined as $\frac{TP}{TP+FP}$, which measures how reliable a \textit{smoke} prediction is.
+    \item \textbf{Recall}, defined as $\frac{TP}{TP+FN}$, which measures how many true smoking cases are successfully recovered.
+    \item \textbf{F1-score}, which summarizes the precision--recall trade off in a single value.
+\end{itemize}
+
+For the detection components, especially the cigarette candidate detector, we report common object detection metrics such as precision, recall, and mean Average Precision. In particular, we use mAP@0.50 to reflect detection quality at the standard IoU threshold, while stricter indicators such as mAP@0.50:0.95 are used to better characterize localisation quality for small objects.
+
+In addition to numerical metrics, we also rely on qualitative inspection. This is especially important in smoking detection because many difficult cases arise from visual ambiguity, small object size, blur, occlusion, and look alike patterns near the mouth or hands. Qualitative examples therefore complement the quantitative evaluation and help explain how different stages of the pipeline interact in practice.
+
+\section{Model Performance Results}
+
+\subsection{Detection Model Performance Analysis}
+
+This section analyses the behaviour of the cigarette candidate detector, including the training configuration, optimisation process, convergence trend, and final detection performance. Since cigarettes are small objects with weak visual salience, the candidate detector plays an important role in determining whether later stages receive useful proposals.
+
+\subsubsection{Hyperparameter Configuration}
+
+The cigarette candidate detector was trained using a custom Python script, \texttt{train\_yolo.py}, built on top of the Ultralytics framework. All major hyperparameters were fixed before training in order to preserve reproducibility.
+
+We selected YOLOv11n as the detection backbone because the project aims to balance small object sensitivity with practical inference speed. Although larger YOLO variants can offer higher capacity, the Nano configuration is more suitable for a multi stage pipeline where detection is only one component of the full inference process.
+
+The input resolution was set to 800 \(\times\) 800 rather than the default 640 \(\times\) 640. This choice is important for smoking related cues because cigarettes typically occupy only a very small portion of the frame. Increasing input resolution preserves fine visual detail and improves the detector's ability to localise small elongated objects.
+
+The batch size was set to 16, which provides a reasonable balance between gradient stability and GPU memory constraints. The number of training epochs was fixed at 100. In practice, the main losses converged stably after approximately epochs 60 to 70, and key detection metrics entered a plateau region soon after. Further training beyond this range yielded only marginal gains.
+
+The loss weighting was also adjusted to reflect the nature of the task. The Box Loss Gain was set to 7.5 in order to emphasize localisation quality. This is especially important because the candidate detector must provide accurate region proposals for the verification classifier. The Class Loss Gain was set to 0.5 because the task involves only a single object class. The DFL Loss Gain was set to 1.5 to improve boundary refinement.
+
+A warmup phase of the first 3 epochs was used to stabilise early optimisation. In addition, \texttt{close\_mosaic=10} was enabled so that Mosaic augmentation was disabled during the final 10 epochs. This allows the detector to adapt to more realistic, non composite images before final evaluation.
+
+\subsubsection{Training Methodology and Optimisation Strategy}
+
+The candidate detector was trained using transfer learning from \texttt{yolo11n.pt}, which is pretrained on the COCO dataset. This initialization provides general visual features such as edges, textures, and object structure, allowing the model to allocate more capacity to cigarette specific localisation.
+
+The overall training objective is a weighted combination of three standard components:
+\begin{itemize}
+    \item \textit{Box Loss}, which measures the quality of bounding box regression using CIoU.
+    \item \textit{Class Loss}, which measures class prediction error using Binary Cross Entropy.
+    \item \textit{DFL Loss}, which refines boundary prediction through Distribution Focal Loss.
+\end{itemize}
+
+This optimisation setup is appropriate for our pipeline because Stage 2 does not need to make the final semantic decision. Instead, it must provide high quality candidate boxes with sufficiently high recall for later verification.
+
+\subsubsection{In-Depth Analysis of Mosaic Augmentation}
+
+Mosaic augmentation plays an important role in training the candidate detector. Rather than processing one image at a time, Mosaic combines four images into a single training sample after random geometric transformation.
+
+For cigarette detection, this augmentation offers three practical advantages:
+\begin{enumerate}
+    \item \textbf{Scale diversity}: the detector learns to recognise cigarette like cues across a wider range of apparent object sizes.
+    \item \textbf{Context diversity}: the detector becomes less dependent on one specific scene background.
+    \item \textbf{More stable optimisation}: mixed image statistics can improve convergence behaviour, particularly when batch size is limited.
+\end{enumerate}
+
+However, Mosaic also has limitations. If used too aggressively until the end of training, it can create unrealistic compositions that do not reflect actual surveillance scenes. For this reason, Mosaic is disabled during the final 10 epochs. This late phase acts as a realism oriented refinement stage, allowing the detector to adapt its final parameters to more natural visual structure.
+
+\subsubsection{Results Analysis and Convergence Process}
+
+The training statistics stored in \texttt{results.csv} show a consistent convergence trend. At early epochs, Box Loss and Class Loss remain relatively high because the model has not yet learned cigarette specific localisation. As training progresses, the learning rate scheduler gradually reduces the step size, which allows the model to move from coarse improvement toward finer adjustment.
+
+The reduction in learning rate from approximately $0.001$ to $0.0002$ is especially useful during the later phase, when the detector must refine small boxes and improve the balance between missed detections and false positives.
+
+\subsubsection{Performance Comparison Across Key Epochs}
+
+\begin{table}[H]
+\centering
+\caption{Performance Comparison Across Key Training Phases}
+\begin{tabular}{ccccccc}
+\toprule
+Epoch & Phase & Box Loss (val) & mAP@50 & Precision & Recall & LR \\
+\midrule
+1   & Warmup        & 2.143 & 0.250 & 0.410 & 0.223 & 0.00066 \\
+40  & Acceleration  & 1.350 & 0.810 & 0.820 & 0.750 & $\sim$0.0005 \\
+89  & Fine-tuning   & 1.146 & 0.894 & 0.886 & 0.888 & 0.00025 \\
+90  & Peak          & 1.169 & 0.899 & 0.891 & 0.876 & 0.00023 \\
+91  & Post-Peak     & 1.216 & 0.875 & 0.881 & 0.864 & 0.00021 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Epoch 90 is selected as the best checkpoint because it provides the most balanced operating point in terms of localisation quality, precision, and recall. This choice is also supported by the later qualitative inspection, where this checkpoint produces clean candidate proposals without introducing excessive false positives.
+
+\subsubsection{Metric Definitions and Visual Analysis}
+
+A predicted bounding box is considered a True Positive if it overlaps sufficiently with a ground truth box:
+\[
+IoU \ge IoU_{threshold}
+\]
+
+Precision, Recall, and F1-score are defined as:
+\[
+P = \frac{TP}{TP + FP}, \quad
+R = \frac{TP}{TP + FN}, \quad
+F1 = 2 \cdot \frac{P \cdot R}{P + R}
+\]
+
+The mean Average Precision is computed as:
+\[
+mAP = \int_{0}^{1} p(r)\,dr
+\]
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/BoxF1_curve.png}
+        \caption{F1-score versus confidence threshold for the candidate detector.}
+        \label{fig:f1_curve}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/BoxPR_curve.png}
+        \caption{Precision--Recall curve for the candidate detector.}
+        \label{fig:pr_curve}
+    \end{minipage}
+\end{figure}
+
+The F1-score curve reaches its maximum at a confidence threshold of approximately 0.526. This is a useful operating point because it balances precision and recall for Stage 2 candidate generation. Since the detector is followed by a verification classifier, the threshold is not chosen to maximize precision alone. Instead, it must retain enough recall so that true smoking cues are not removed too early.
+
+\subsubsection{Confusion Matrix Analysis}
+
+Intersection over Union is defined as:
+\[
+IoU = \frac{\text{Area of Overlap}}{\text{Area of Union}}
+\]
+
+At an IoU threshold of 0.45, detections that exceed this overlap criterion are counted as correct. The normalized confusion matrix indicates strong recognition behaviour for the \textit{Smoke} class, with a True Positive Rate of approximately 0.87. This suggests that the candidate detector is sufficiently reliable to support the final verification stage.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{images/confusion_matrix_normalized.png}
+    \caption{Normalized confusion matrix for the candidate detector.}
+    \label{fig:conf_matrix}
+\end{figure}
+
+\subsubsection{Epoch-wise Quantitative Calculation Process}
+
+At the end of each epoch, the training script performs two linked phases: a training phase and a validation phase.
+
+\textbf{Training phase.} The model iterates over the full training set in mini batches of size 16. For each batch:
+\begin{itemize}
+    \item \textit{Forward pass}: the detector predicts boxes and class confidence.
+    \item \textit{Loss computation}: the predicted outputs are compared with the ground truth labels using Box Loss, Class Loss, and DFL Loss.
+    \item \textit{Backpropagation}: gradients are computed and the weights are updated.
+\end{itemize}
+
+The values recorded in \texttt{results.csv}, such as \texttt{train/box\_loss}, \texttt{train/cls\_loss}, and \texttt{train/dfl\_loss}, are the epoch level means over all batches.
+
+\textbf{Validation phase.} After the training update, the model switches to evaluation mode and runs on the validation set. During this phase:
+\begin{itemize}
+    \item \textit{Inference and NMS}: the detector produces candidate boxes, then Non-Maximum Suppression removes redundant overlaps.
+    \item \textit{Matching}: each prediction is matched with ground truth using IoU. Predictions above the threshold are counted as true positives; unmatched predictions become false positives.
+    \item \textit{Metric accumulation}: TP, FP, and FN are aggregated over multiple confidence thresholds.
+\end{itemize}
+
+From these statistics, the system derives:
+\begin{itemize}
+    \item \textit{Precision and Recall}, at the confidence threshold that produces the best F1-score.
+    \item \textit{mAP@50}, from the area under the Precision--Recall curve at IoU = 0.50.
+    \item \textit{mAP@50:95}, from the average mAP across the IoU range 0.50 to 0.95.
+\end{itemize}
+
+This repeated measurement process makes it possible to trace the detector's convergence and justify the selection of Epoch 90 as the final checkpoint.
+
+\subsubsection{Test Evaluation}
+
+The final candidate detector achieves an mAP@50 of 0.899, which indicates strong ability to localise cigarette instances under the current evaluation setting. The stricter mAP@50:95 reaches 0.428, which is reasonable given the difficulty of precise localisation for small elongated objects.
+
+Non Maximum Suppression is applied during post processing to remove redundant detections and produce cleaner candidate boxes. This is especially important because the Stage 3 verifier expects compact and interpretable candidate regions rather than multiple overlapping proposals.
+
+\subsection{Verification Classifier Results (Teacher vs.\ Student)}
+
+The verification classifier is evaluated on a held out test set of 367 images, including 129 \textit{no\_smoke} samples and 238 \textit{smoke} samples. This stage is particularly important because it acts as the final semantic filter in the pipeline. While Stage 2 is designed for high recall proposal generation, Stage 3 is responsible for rejecting visually ambiguous candidates.
+
+On this test set, the teacher classifier, C RADIO, achieves perfect accuracy. We interpret this result as strong evidence that the teacher model separates the curated verification classes very effectively. However, because the test set remains limited in size and because real world smoking detection can involve stronger ambiguity, this should not be interpreted as a guarantee of error free behaviour in all conditions.
+
+The distilled student model, YOLOv11n CLS, also performs strongly and preserves high classification accuracy while reducing model cost. The remaining errors are dominated by false positives, which mostly correspond to hard negative crops containing look alike objects or ambiguous mouth adjacent patterns under blur or tight framing.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model} & \textbf{Test size} & \textbf{Accuracy} & \textbf{FP} & \textbf{FN} \\
+\midrule
+Teacher (C-RADIO) & 367 & 1.0000 & 0 & 0 \\
+Student (YOLOv11n-CLS) & 367 & 0.9837 & 5 & 1 \\
+\bottomrule
+\end{tabular}
+\captionsetup{justification=centering}
+\caption{Verification classifier performance on the held out test set.}
+\label{tab:verifier_results}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/train_cls_loss.png}
+  \caption[Training loss (step)]{Training classification loss per step for the verification stage.}
+  \label{fig:train_cls_loss}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/val_cls_loss.png}
+  \captionsetup{justification=centering}
+  \caption[Validation loss]{Validation classification loss for the verification stage.}
+  \label{fig:val_cls_loss}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/cm_student.png}
+  \captionsetup{justification=centering}
+  \caption[Confusion matrix (student)]{Confusion matrix of the student verification classifier on the test set.}
+  \label{fig:cm_student}
+\end{figure}
+
+\subsection{Quantitative Results (Verification Stage as Final Decision Gate)}
+\label{sec:quant_results}
+
+Our main quantitative analysis focuses on the verification stage because it determines whether the pipeline finally reports a smoking event. This makes Stage 3 more directly tied to system reliability than Stage 2 alone.
+
+Figure~\ref{fig:cm_student} shows the confusion matrix of the student verifier. The number of mistakes is small, with only one false negative and five false positives. The resulting class specific metrics are shown in Table~\ref{tab:stage3_metrics}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.78\textwidth]{images/cm_student.png}
+  \caption[Confusion matrix of the verification classifier]{Confusion matrix of the verification classifier on the 367 image test set.}
+  \label{fig:cm_student_big}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Metric} & \textbf{Accuracy} & \textbf{Precision (smoke)} & \textbf{Recall (smoke)} & \textbf{F1 (smoke)} \\
+\midrule
+Value & 0.9837 & 0.9793 & 0.9958 & 0.9875 \\
+\bottomrule
+\end{tabular}
+\captionsetup{justification=centering}
+\caption{Main classification metrics for the verification model on the held out test set.}
+\label{tab:stage3_metrics}
+\end{table}
+
+These results support the role of Stage 3 as an effective final decision gate. In particular, the very high recall for the \textit{smoke} class means that genuine smoking cues are rarely discarded after candidate proposal. At the same time, the small number of false positives shows that the hard negative design introduced in Chapter~2 helps the verifier learn more discriminative visual patterns.
+
+\subsection{Qualitative Results}
+\label{sec:qual_results}
+
+Quantitative scores alone do not fully capture the practical difficulty of smoking detection. In many scenes, the cigarette is extremely small, partially occluded, or visually similar to common objects. The final behaviour of the system therefore depends not only on isolated stage metrics, but also on how the candidate detector and the verifier interact.
+
+In our experiments, the pipeline performs reliably in clear cases where the cigarette region is visible and the local human context is supportive. These typically include hand to mouth gestures with a visible cigarette, consistent proximity between the object and the mouth, and crops where the object remains distinguishable despite moderate noise.
+
+Most failure cases fall into two recurring categories.
+
+First, false positives generally arise from look alike objects near the mouth or hands, such as fingers, pens, or thin bright edges. These may be proposed by Stage 2 and occasionally survive Stage 3 when blur, cropping, or lighting makes the visual evidence highly ambiguous.
+
+Second, false negatives usually occur when the cigarette is extremely small, severely occluded, or degraded by low light and motion blur. In such cases, the signal may be too weak for either stage to preserve confidently.
+
+To strengthen the final report, this section can include three representative crops from Stage 3:
+\begin{itemize}
+    \item one true positive showing a clear smoking cue,
+    \item one false positive showing a look alike object,
+    \item one false negative showing an extremely small or occluded cigarette.
+\end{itemize}
+
+These examples are useful because they link numerical performance to the actual visual conditions encountered by the models.
+
+\subsection{End-to-End Pipeline Behaviour}
+
+Although the candidate detector and the verifier are evaluated individually, the real system operates as a staged pipeline. For this reason, it is also important to interpret the results from an end to end perspective.
+
+In successful cases, Stage 1 identifies a relevant person region, Stage 2 proposes a correct cigarette candidate, and Stage 3 confirms the smoking cue with high confidence. In these cases, the multi stage design works as intended: the search space is narrowed progressively, and the final decision is supported by both local object appearance and surrounding human context.
+
+In partially successful cases, Stage 2 may generate several ambiguous proposals, but Stage 3 removes most of them. This is one of the main advantages of the staged design. A single detector would likely convert more of these ambiguous patterns directly into false alarms, whereas the current pipeline has an explicit semantic filtering step.
+
+In failure cases, the most common breakdown is that the cigarette is either too small or too weakly visible for Stage 2 to propose a useful candidate. Once the candidate is missed, Stage 3 cannot recover it. Another failure mode occurs when a poor Stage 2 crop removes too much contextual information, making even a strong verifier less effective. These observations suggest that future improvement should focus not only on classifier strength, but also on better proposal quality and crop construction.
+
+\subsection{Resource Usage}
+\label{sec:resource_usage}
+
+During evaluation, the pipeline remains stable for continuous video processing and repeated inference runs. GPU memory usage depends mainly on input resolution and the number of detected persons per frame, since later stages scale with the number of crops passed downstream.
+
+For our default evaluation and demonstration setting, the configuration is kept conservative to avoid large memory spikes and to preserve consistent throughput. Structured logs and annotated media are also persisted for debugging and reproducibility. This is particularly useful when analysing stage interaction, since qualitative outputs allow us to inspect where false positives or missed detections originate.
+

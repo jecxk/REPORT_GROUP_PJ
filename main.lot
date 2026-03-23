@@ -1,0 +1,21 @@
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {II.1}{\ignorespaces Inference parameters}}{6}{table.caption.12}%
+\contentsline {table}{\numberline {II.2}{\ignorespaces Datasets used in the multi stage system.}}{12}{table.caption.17}%
+\contentsline {table}{\numberline {II.3}{\ignorespaces Dataset statistics used in our experiments.}}{13}{table.caption.18}%
+\contentsline {table}{\numberline {II.4}{\ignorespaces Stage 1 summary showing inputs, outputs, and basic filtering.}}{16}{table.caption.20}%
+\contentsline {table}{\numberline {II.5}{\ignorespaces Stage 2 summary showing expanded crops, candidate proposal, and filtering rules.}}{17}{table.caption.22}%
+\contentsline {table}{\numberline {II.6}{\ignorespaces Teacher (C-RADIO) fine tuning configuration for the \textit {smoke/no\_smoke} verification task.}}{18}{table.caption.24}%
+\contentsline {table}{\numberline {II.7}{\ignorespaces Pseudo labeling policy used to clean the verifier training set.}}{18}{table.caption.25}%
+\contentsline {table}{\numberline {II.8}{\ignorespaces Training workflow decisions and recorded items at a high level.}}{20}{table.caption.27}%
+\contentsline {table}{\numberline {II.9}{\ignorespaces Stage wise inference workflow and key operations.}}{22}{table.caption.29}%
+\contentsline {table}{\numberline {II.10}{\ignorespaces Inference modes supported by the pipeline service.}}{23}{table.caption.30}%
+\contentsline {table}{\numberline {II.11}{\ignorespaces Outputs produced by the inference pipeline for different modes.}}{24}{table.caption.31}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {III.1}{\ignorespaces Performance Comparison Across Key Training Phases}}{28}{table.caption.32}%
+\contentsline {table}{\numberline {III.2}{\ignorespaces Verification classifier performance on the held out test set.}}{31}{table.caption.35}%
+\contentsline {table}{\numberline {III.3}{\ignorespaces Main classification metrics for the verification model on the held out test set.}}{33}{table.caption.40}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {IV.1}{\ignorespaces Common error patterns observed in the staged smoking detection pipeline.}}{37}{table.caption.41}%
+\addvspace {10\p@ }
+\contentsline {table}{\numberline {1}{\ignorespaces Checklist used to validate the prototype demonstration workflow.}}{44}{table.caption.47}%

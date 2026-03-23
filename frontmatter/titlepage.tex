@@ -1,0 +1,52 @@
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+
+% ===== Border (Khung) =====
+\begin{tikzpicture}[remember picture, overlay]
+  \draw[line width=0.8pt]
+    ($(current page.north west) + (2cm,-2cm)$)
+    rectangle
+    ($(current page.south east) + (-2cm,2cm)$);
+\end{tikzpicture}
+
+% ===== Top text =====
+{\bfseries\large UNIVERSITY OF SCIENCE AND TECHNOLOGY OF HANOI\par}
+\vspace{4pt}
+{\bfseries\large DEPARTMENT OF INFORMATION AND COMMUNICATION TECHNOLOGY\par}
+
+% ===== Logo block =====
+\vspace{2.6cm}
+\IfFileExists{images/logo.png}{
+  \includegraphics[width=6cm]{images/logo.png}\par
+}{
+  \vspace*{3.5cm} % Fallback space if logo is missing
+}
+\vspace{2.0cm}
+
+% ===== Title =====
+{\bfseries\Large GROUP 1\par}
+\vspace{6pt}
+{\bfseries\Large Detection of Smoking
+Behavior in Educational
+Environments
+\par}
+
+% ===== Members =====
+\vspace{2.2cm}
+{\itshape\large Members:\par}
+\vspace{6pt}
+\begin{tabular}{@{}l l@{}}
+Nguyen Trong Bach& -- 23BI14057\\
+Tran Xuan Bach & --  22BA13038\\
+Nguyen Minh Tien & -- 22BA13298\\
+Vu Hai Long & -- 22BA13207\\
+Nguyen Thi Hoang Yen & -- 22BA13334\\
+Luong Duc Anh & -- 23BI14021
+\end{tabular}
+
+% ===== Date =====
+\vspace{3.2cm}
+{\large December 30, 2025\par}
+
+\end{titlepage}

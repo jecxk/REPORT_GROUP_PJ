@@ -1,0 +1,80 @@
+\contentsline {chapter}{ACKNOWLEDGEMENT}{i}{chapter*.1}%
+\contentsline {chapter}{LIST OF ABBREVIATIONS}{iii}{chapter*.3}%
+\contentsline {chapter}{LIST OF FIGURES}{iv}{section*.4}%
+\contentsline {chapter}{LIST OF TABLES}{v}{section*.6}%
+\contentsline {chapter}{\numberline {I}Introduction}{1}{chapter.1}%
+\contentsline {section}{\numberline {I.1}Background and Problem Statement}{1}{section.1.1}%
+\contentsline {section}{\numberline {I.2}Objectives}{1}{section.1.2}%
+\contentsline {section}{\numberline {I.3}Scope and Main Contributions}{2}{section.1.3}%
+\contentsline {section}{\numberline {I.4}Report Organization}{2}{section.1.4}%
+\contentsline {chapter}{\numberline {II}Methodology}{4}{chapter.2}%
+\contentsline {section}{\numberline {II.1}System Architecture}{4}{section.2.1}%
+\contentsline {subsection}{\numberline {II.1.1}Data Flow}{5}{subsection.2.1.1}%
+\contentsline {subsection}{\numberline {II.1.2}Inference Configuration (Key Parameters)}{6}{subsection.2.1.2}%
+\contentsline {section}{\numberline {II.2}Dataset and Labeling}{6}{section.2.2}%
+\contentsline {subsection}{\numberline {II.2.1}Dataset Overview}{7}{subsection.2.2.1}%
+\contentsline {subsubsection}{Data Collection and Curation}{7}{subsection.2.2.1}%
+\contentsline {subsubsection}{Dataset Composition and Hard Negative Design}{8}{figure.caption.13}%
+\contentsline {subsubsection}{Annotation Strategy and Quality Assurance}{10}{figure.caption.15}%
+\contentsline {subsubsection}{Data Augmentation and Preprocessing}{12}{table.caption.17}%
+\contentsline {subsubsection}{Train/Validation/Test Split and Leakage Prevention}{12}{table.caption.17}%
+\contentsline {subsubsection}{Dataset Limitations and Future Expansion}{13}{table.caption.18}%
+\contentsline {section}{\numberline {II.3}Model and Pipeline Design}{13}{section.2.3}%
+\contentsline {subsection}{\numberline {II.3.1}Rationale for a Multi-stage Pipeline}{13}{subsection.2.3.1}%
+\contentsline {subsection}{\numberline {II.3.2}Stage 1: Person Detection}{16}{subsection.2.3.2}%
+\contentsline {subsection}{\numberline {II.3.3}Stage 2: Candidate Detection on Expanded Person Crops}{16}{subsection.2.3.3}%
+\contentsline {subsection}{\numberline {II.3.4}Stage 3: Verification Classifier (smoke/no\_smoke)}{17}{subsection.2.3.4}%
+\contentsline {subsubsection}{Teacher--Student Training for Verification (C-RADIO $\rightarrow $ YOLOv11n-CLS)}{17}{subsection.2.3.4}%
+\contentsline {paragraph}{Teacher (C-RADIO) fine-tuning.}{18}{subsection.2.3.4}%
+\contentsline {paragraph}{Confidence based pseudo-labeling (label cleaning).}{18}{table.caption.24}%
+\contentsline {paragraph}{Student training (YOLOv11n-CLS).}{18}{table.caption.25}%
+\contentsline {section}{\numberline {II.4}Implementation: Training and Inference Pipeline}{19}{section.2.4}%
+\contentsline {subsection}{\numberline {II.4.1}Training Workflow (High-level)}{19}{subsection.2.4.1}%
+\contentsline {subsection}{\numberline {II.4.2}Inference Workflow}{20}{subsection.2.4.2}%
+\contentsline {paragraph}{Step 1: Input decoding and frame sampling.}{21}{figure.caption.28}%
+\contentsline {paragraph}{Step 2: Stage~1 person detection (ROI selection).}{22}{figure.caption.28}%
+\contentsline {paragraph}{Step 3: Stage~2 candidate detection (high recall proposals).}{22}{figure.caption.28}%
+\contentsline {paragraph}{Step 4: Stage~3 verification (final decision gate).}{22}{figure.caption.28}%
+\contentsline {paragraph}{Step 5: Output generation and reporting.}{22}{figure.caption.28}%
+\contentsline {subsection}{\numberline {II.4.3}Inference Modes}{22}{subsection.2.4.3}%
+\contentsline {paragraph}{Teacher vs. student verifier selection.}{23}{table.caption.30}%
+\contentsline {subsection}{\numberline {II.4.4}Outputs and Logging}{23}{subsection.2.4.4}%
+\contentsline {paragraph}{Return payload to the client.}{23}{subsection.2.4.4}%
+\contentsline {paragraph}{Annotated visual outputs.}{23}{subsection.2.4.4}%
+\contentsline {paragraph}{Structured logs.}{23}{subsection.2.4.4}%
+\contentsline {paragraph}{Directory structure (recommended).}{24}{table.caption.31}%
+\contentsline {chapter}{\numberline {III}Experiments and Results}{25}{chapter.3}%
+\contentsline {section}{\numberline {III.1}Experimental Setup}{25}{section.3.1}%
+\contentsline {subsection}{\numberline {III.1.1}Hardware and Software Environment}{25}{subsection.3.1.1}%
+\contentsline {subsection}{\numberline {III.1.2}Evaluation Metrics}{25}{subsection.3.1.2}%
+\contentsline {section}{\numberline {III.2}Model Performance Results}{26}{section.3.2}%
+\contentsline {subsection}{\numberline {III.2.1}Detection Model Performance Analysis}{26}{subsection.3.2.1}%
+\contentsline {subsubsection}{Hyperparameter Configuration}{26}{subsection.3.2.1}%
+\contentsline {subsubsection}{Training Methodology and Optimisation Strategy}{26}{subsection.3.2.1}%
+\contentsline {subsubsection}{In-Depth Analysis of Mosaic Augmentation}{27}{subsection.3.2.1}%
+\contentsline {subsubsection}{Results Analysis and Convergence Process}{27}{Item.3}%
+\contentsline {subsubsection}{Performance Comparison Across Key Epochs}{28}{Item.3}%
+\contentsline {subsubsection}{Metric Definitions and Visual Analysis}{28}{table.caption.32}%
+\contentsline {subsubsection}{Confusion Matrix Analysis}{29}{figure.caption.33}%
+\contentsline {subsubsection}{Epoch-wise Quantitative Calculation Process}{29}{figure.caption.34}%
+\contentsline {subsubsection}{Test Evaluation}{30}{figure.caption.34}%
+\contentsline {subsection}{\numberline {III.2.2}Verification Classifier Results (Teacher vs.\ Student)}{30}{subsection.3.2.2}%
+\contentsline {subsection}{\numberline {III.2.3}Quantitative Results (Verification Stage as Final Decision Gate)}{33}{subsection.3.2.3}%
+\contentsline {subsection}{\numberline {III.2.4}Qualitative Results}{33}{subsection.3.2.4}%
+\contentsline {subsection}{\numberline {III.2.5}End-to-End Pipeline Behaviour}{34}{subsection.3.2.5}%
+\contentsline {subsection}{\numberline {III.2.6}Resource Usage}{35}{subsection.3.2.6}%
+\contentsline {chapter}{\numberline {IV}Discussion}{36}{chapter.4}%
+\contentsline {section}{\numberline {IV.1}Error Analysis}{36}{section.4.1}%
+\contentsline {paragraph}{False positives (FP).}{36}{section.4.1}%
+\contentsline {paragraph}{False negatives (FN).}{36}{section.4.1}%
+\contentsline {paragraph}{Stage wise interpretation.}{36}{section.4.1}%
+\contentsline {section}{\numberline {IV.2}Limitations}{37}{section.4.2}%
+\contentsline {section}{\numberline {IV.3}Future Improvements}{38}{section.4.3}%
+\contentsline {paragraph}{Data and labeling improvements.}{38}{section.4.3}%
+\contentsline {paragraph}{Model and inference improvements.}{38}{section.4.3}%
+\contentsline {paragraph}{System level improvements.}{39}{section.4.3}%
+\contentsline {chapter}{\numberline {V}Conclusion}{40}{chapter.5}%
+\contentsline {section}{\numberline {V.1}Summary}{40}{section.5.1}%
+\contentsline {section}{\numberline {V.2}Final Remarks}{40}{section.5.2}%
+\contentsline {chapter}{REFERENCES}{41}{chapter*.42}%
+\contentsline {chapter}{APPENDIX}{42}{appendix*.43}%

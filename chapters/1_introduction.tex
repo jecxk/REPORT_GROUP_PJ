@@ -1,0 +1,43 @@
+\chapter{Introduction}
+
+\section{Background and Problem Statement}
+
+Smoking in educational environments remains a practical concern because manual monitoring is often inconsistent and difficult to maintain over time. In real scenes, smoking behaviour is not always easy to identify from visual input alone. The object of interest is usually small, may be partially hidden by the hand or face, and can easily be confused with ordinary thin objects such as pens, straws, chopsticks, or fingers placed near the mouth. These challenges become more serious when the input comes from videos with motion blur, low lighting, cluttered backgrounds, or crowded scenes.
+
+From a computer vision perspective, smoking detection is therefore more complex than a standard object detection task. The decision does not depend only on the appearance of a small object, but also on its relation to nearby human context, especially the hand, mouth, and upper body region. A model that looks only for a thin object in the full image may produce many false alarms, while a model that ignores fine local details may fail to detect smoking cues altogether. For this reason, the task requires both region selection and context aware verification.
+
+To address this difficulty, our project develops a three stage computer vision pipeline for smoking behaviour detection in images and videos. Instead of solving the whole task in a single step, the proposed method gradually narrows the search space. The first stage detects persons, the second stage searches for cigarette like candidates within person related regions, and the third stage verifies whether the visual evidence is consistent with smoking. This design makes the decision process more structured and easier to analyse at each stage.
+
+The report focuses on the visual recognition component of the project. In particular, it presents the dataset design, annotation policy, stage based pipeline, training procedure, and experimental evaluation. A lightweight mobile prototype was also developed to demonstrate system outputs more conveniently, but that component is not treated as the main technical contribution and is described separately in the appendix.
+
+\section{Objectives}
+
+This project aims to design and evaluate a practical computer vision pipeline for smoking behaviour detection under realistic visual conditions. The overall goal is not to build a complete production ready surveillance platform, but to develop a clear and reproducible recognition pipeline that can support further improvement and deployment.
+
+The first objective is to construct a structured visual pipeline that can detect smoking behaviour more reliably than a direct single step approach. Since the smoking cue is small and visually ambiguous, the system should reduce irrelevant search space before making the final decision.
+
+The second objective is to build and organise a dataset that reflects the actual difficulty of the task. In addition to positive smoking samples, the dataset should include suitable negative and hard negative cases that commonly cause false alarms in practice.
+
+The third objective is to design an annotation policy that supports both candidate detection and final verification. Clear annotation rules are important for improving consistency during training and for ensuring that each stage learns the intended visual pattern.
+
+The fourth objective is to evaluate the proposed method through quantitative results and qualitative analysis. This includes not only performance metrics, but also observations about typical success cases, failure cases, and interactions between different stages of the pipeline.
+
+\section{Scope and Main Contributions}
+
+This report concentrates on the computer vision methodology of the project. The main scope includes problem formulation, dataset construction, data curation, annotation design, model training, stage based inference, and experimental evaluation. The report does not attempt to present a complete operational monitoring product with full deployment, large scale infrastructure, or advanced user management functions.
+
+Within this scope, the project makes several main contributions.
+
+First, it proposes a three stage vision pipeline that separates person localisation, cigarette candidate detection, and final verification. This design makes the overall decision process easier to interpret and improves control over false alarms.
+
+Second, it organises the dataset with explicit attention to difficult negative cases. Instead of treating all non smoking images as a single background category, the project includes visually confusing objects and gestures that resemble smoking cues. This helps the models learn more discriminative patterns.
+
+Third, it defines an annotation strategy suitable for a staged recognition pipeline. The annotation process supports both local candidate detection and context aware verification, which is important for this task.
+
+Fourth, it explores a teacher student direction for the verification stage. A stronger classifier is used to support the training of a lighter model, with the aim of improving practical inference efficiency while maintaining useful recognition performance.
+
+Finally, it provides an experimental study that examines not only final outputs, but also the behaviour of each stage, common error patterns, and the practical strengths and limitations of the proposed design.
+
+\section{Report Organization}
+
+The remainder of this report is organised as follows. Chapter II presents the proposed computer vision methodology, including the problem formulation, dataset construction, annotation policy, pipeline design, and training procedure. Chapter III reports the experimental setup and evaluation results for the candidate detection stage, the verification stage, and the complete pipeline. Chapter IV discusses the main findings, explains common failure patterns, and outlines current limitations together with possible improvements. Chapter V concludes the report and suggests directions for future work. Supporting materials related to the mobile application prototype and additional implementation details are provided in the appendix.

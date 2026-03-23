@@ -1,0 +1,78 @@
+% =========================
+% IV. DISCUSSION
+% =========================
+
+\chapter{Discussion}
+
+\section{Error Analysis}
+
+In practice, most failure cases arise because smoking cues are both \emph{small} and \emph{visually ambiguous}. Even with a staged pipeline, the system can still be misled by ordinary objects or gestures near the mouth and hands, especially when the local visual evidence is weak. Typical difficulties include motion blur, low light, occlusion, unusual viewing angles, and tight crops that remove useful context.
+
+One of the main strengths of the current design is that these errors can often be interpreted in a stage wise manner. Since the pipeline separates region selection, candidate proposal, and final verification, it is usually possible to identify where the failure begins. This makes analysis more informative than in a single model setting, where different types of error are often mixed together.
+
+\paragraph{False positives (FP).}
+Most false alarms are caused by \textit{look alike patterns} that resemble cigarettes at a small scale. Common examples include pens, straws, chopsticks, toothbrushes, fingers near the mouth, and thin bright edges created by reflections or background structures. These patterns may first appear as plausible candidates in Stage~2, especially when the detector is tuned for high recall.
+
+In many cases, Stage~3 successfully rejects such candidates. However, false positives still occur when the crop does not contain enough decisive context, for example when the relation between the candidate, the mouth, and the hand is unclear. Blur and reflections also make the problem harder because they weaken the fine visual cues that the verification model relies on. In some scenes, narrow highlights, rails, or cables inside the expanded person crop create elongated structures that are visually similar to cigarettes and therefore increase ambiguity.
+
+\paragraph{False negatives (FN).}
+Missed detections usually happen when the smoking cue is extremely small, partially hidden, or visually degraded. This includes cases where the cigarette is covered by the fingers, appears only from a side view, or becomes difficult to distinguish under motion blur and low illumination.
+
+A common failure pattern is that Stage~2 does not produce a useful candidate box at all. Once this happens, Stage~3 has no opportunity to recover the missed cue. In other cases, Stage~2 does generate a candidate, but the crop passed to Stage~3 contains too little context or does not match the appearance patterns learned during training. This may happen when the cigarette has unusual colour, shape, orientation, or when the scene contains weak smoke traces or vaping like cues that differ from the main training distribution.
+
+\paragraph{Stage wise interpretation.}
+When the pipeline fails, the error usually follows one of two common patterns. In the first pattern, Stage~2 generates too many noisy candidates. This means that the proposal step maintains high recall, but transfers a greater filtering burden to the verifier. In the second pattern, Stage~3 becomes too conservative on borderline crops and rejects cues that are genuine but visually weak.
+
+This distinction is useful in practice because the two cases suggest different improvements. If Stage~2 is too permissive, the candidate threshold, crop expansion policy, or small object filtering may need adjustment. If Stage~3 is too conservative, the issue may lie in the verification threshold, crop padding, or the diversity of hard negative and borderline positive samples used in training.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{3.2cm}p{5.2cm}p{5.6cm}@{}}
+\toprule
+\textbf{Error type} & \textbf{Typical cause} & \textbf{Where it happens in the pipeline} \\
+\midrule
+False positive & Look alike objects near the mouth or hands, including pens, straws, fingers, reflections, and thin bright edges & Stage~2 proposes plausible candidates; Stage~3 may still confirm them when context is weak or visually degraded \\
+False negative & Extremely small or partially occluded cigarette, motion blur, low light, side view, weak local contrast & Stage~2 fails to produce a useful candidate, or Stage~3 rejects a borderline crop \\
+Unstable predictions (video) & Frame level ambiguity and intermittent visual evidence across neighbouring frames & Temporal consistency is not explicitly modeled in the current pipeline \\
+\bottomrule
+\end{tabular}
+\caption{Common error patterns observed in the staged smoking detection pipeline.}
+\label{tab:error_patterns}
+\end{table}
+
+\section{Limitations}
+
+Although the current system performs reliably in many clear and well supported cases, several limitations still affect robustness and also constrain how the experimental results should be interpreted.
+
+First, \textbf{data coverage remains limited}. Smoking related cues vary substantially across environments, viewpoints, camera quality, lighting conditions, and hand to mouth behaviour. Some difficult cases, such as night scenes, heavy occlusion, unusual gestures, very faint smoke, or vaping like patterns, are still under represented in the current data. As a result, performance in these situations may be lower than what is suggested by the main evaluation results.
+
+Second, \textbf{label ambiguity remains unavoidable} in borderline frames. In some images, the cigarette is barely visible, the gesture resembles smoking without showing a clear object, or the crop contains only weak visual evidence. This affects both training and evaluation, especially for hard negatives and small object cases where even human judgement may not be perfectly consistent.
+
+Third, the current evaluation still \textbf{emphasises the verification stage more strongly than the complete end to end pipeline}. This is reasonable from an experimental standpoint, because the binary verification task can be evaluated more consistently and more directly than the full pipeline under all image and video conditions. However, it also means that strong classification results should not automatically be interpreted as equally strong full system behaviour in all deployment scenarios.
+
+Fourth, the task itself remains strongly dependent on \textbf{small object quality}. The cigarette often occupies only a very small region, so the final outcome is sensitive to input resolution, crop construction, candidate localisation, and local image degradation. In problems of this kind, small errors in candidate placement can influence the final classifier more than in larger object recognition tasks.
+
+Finally, although the project includes a working prototype for demonstration, \textbf{deployment level optimisation is still incomplete}. The current system is suitable for offline processing and controlled demonstrations, but real time deployment would require stronger guarantees on latency, frame rate consistency, memory usage, and robustness to noisy or unstable camera input. These issues are important, but they lie beyond the central scope of the current report, which focuses on the computer vision pipeline.
+
+\section{Future Improvements}
+
+The current pipeline already provides a clear and practical framework for smoking detection, but several improvements could further strengthen both recognition quality and deployment readiness.
+
+\paragraph{Data and labeling improvements.}
+One of the most direct directions is to continue expanding hard negative mining. Additional confusing non smoking cases should be collected, especially those involving objects or gestures near the mouth and hands, such as pens, straws, chopsticks, toothbrushes, fingers, reflections, and unusual pose patterns. This is likely to be more beneficial than simply adding easy background negatives, because the remaining errors are mostly caused by visual ambiguity rather than unrelated content.
+
+We also plan to refine the crop and labeling policy further. Better control of person box expansion and candidate padding could help the verification model see enough local context without introducing too much noise. In addition, broader balance across viewpoints, lighting conditions, and motion heavy frames would help the models generalise more reliably to difficult scenes.
+
+\paragraph{Model and inference improvements.}
+A practical next step is to improve the robustness of the candidate proposal stage. Since many false negatives begin with missed or weak Stage~2 proposals, even modest improvements in small object localisation could help the entire pipeline. This may involve trying stronger detection backbones, tuning input resolution more carefully, or refining the candidate filtering policy.
+
+For video settings, temporal information is another promising direction. The current pipeline mainly makes decisions at frame level, which means that single ambiguous frames can still produce unstable behaviour. Aggregating verification scores across short frame windows, using hysteresis style thresholds, or introducing lightweight tracking could improve stability without requiring a full sequence model.
+
+For the verification stage, the teacher student design can also be refined further. Stricter pseudo labeling rules, more selective confidence filtering, or targeted relabeling of noisy subsets may help reduce the remaining hard false positives while preserving the inference efficiency of the student model.
+
+\paragraph{System level improvements.}
+At the system level, future work should focus on making the inference pipeline more robust under practical conditions. This includes exporting optimised weights, benchmarking runtime under constrained hardware, and analysing memory and throughput bottlenecks more systematically. Such work is especially important if the pipeline is later deployed beyond controlled offline experiments.
+
+Although the mobile interface is not a primary research contribution of this report, the overall prototype could still benefit from clearer feedback mechanisms, improved error handling, and more stable behaviour across different input formats and resolutions. For longer videos, progress tracking and better alert summarisation would also improve usability in demonstration settings.
+
+Overall, the most valuable future improvements are those that strengthen the connection between candidate proposal quality, verification reliability, and practical robustness. The current results show that the staged computer vision design is already effective, but they also make clear that the next gains will likely come from better small object handling, broader hard negative coverage, and improved temporal consistency.

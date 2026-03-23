@@ -1,0 +1,500 @@
+% =========================
+% II. MATERIALS AND METHODS
+% =========================
+\chapter{Methodology}
+
+% =========================================================
+\section{System Architecture}
+
+The current system is designed as a three stage computer vision pipeline rather than a single detector applied directly to the full frame. This design is motivated by the visual nature of the task. Smoking related cues are often very small, partially occluded, and easy to confuse with ordinary thin objects such as pens, straws, chopsticks, or fingers near the mouth. A single detector operating on the whole image may either miss these cues or produce excessive false positives from irrelevant regions.
+
+To address this difficulty, the system narrows the search space progressively. It first identifies person regions, then searches for cigarette like candidates inside expanded person crops, and finally applies a dedicated verification classifier to confirm whether the visual evidence is consistent with smoking. This staged design improves both interpretability and practical reliability. Each stage has a clear role, and errors can be analysed more easily at the level of region selection, candidate proposal, or final verification.
+
+At a high level, the full prototype contains three layers: a mobile client used for demonstration, an integration connector, and a Python inference service. However, the technical core of the project lies in the inference service, which implements the staged computer vision pipeline and produces both visual outputs and structured logs. The pipeline supports image input, offline video processing, and stream based inference, which makes it suitable for both controlled experiments and practical demonstrations.
+
+Internally, each frame is processed through three main stages. First, a YOLO based person detector identifies human regions. Second, the system expands each person bounding box to preserve useful context around the hands and face, then applies a dedicated candidate detector on the expanded crop to obtain cigarette like proposals. Third, each candidate is verified by a binary classifier that estimates the probability of the \textit{smoke} class. Only high confidence predictions are retained as verified smoking cues. The final pipeline can generate annotated media outputs together with structured logs for later inspection and evaluation.
+
+Figure~\ref{fig:component_highlevel} presents the high level architecture of the full prototype. Figure~\ref{fig:sequence_diagram} illustrates the end to end interaction flow used in the demonstration setting. In this report, however, the main focus is the computer vision pipeline rather than the mobile interface.
+
+% ---------- High-level Component Diagram ----------
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/component_highlevel.png}
+  \caption[High-level component architecture]{High-level component architecture of the smoking detection system.}
+  \label{fig:component_highlevel}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth,keepaspectratio]{images/Sequence_dia.png}
+  \captionsetup{justification=centering}
+  \caption[End-to-end inference flow (demo)]{End-to-end inference flow in the prototype, showing how an input is passed to the staged inference service and returned for visualization.}
+  \label{fig:sequence_diagram}
+\end{figure}
+
+% =========================================================
+\subsection{Data Flow}
+
+After defining the overall architecture, we summarise the internal frame level data flow used by the system. The process begins when an image or video is provided as input. In the demonstration prototype, the input may come from the mobile application, but from the perspective of the vision pipeline, the important step is that the input is decoded, formatted, and prepared for staged inference.
+
+For each frame, the pipeline first performs person detection in order to localise human regions. Each detected person box is then expanded by a margin so that potentially useful context around the hands and face is preserved. This expanded crop is passed to the candidate detection stage, which searches for cigarette like objects. Very small or low confidence candidates are filtered out to reduce obvious noise before the verification stage.
+
+Next, each remaining candidate is cropped again with additional context padding and passed to the binary \textit{smoke/no\_smoke} classifier. The classifier returns a probability score for the \textit{smoke} class. High confidence predictions are treated as verified smoking cues and are recorded for reporting and visualization.
+
+In some configurations, uncertain cases can be routed to a stronger verifier. However, in our default experimental setting and demonstration workflow, we follow a conservative policy: uncertain cases are not treated as alerts, which helps reduce false alarms.
+
+Finally, the results are returned for visualization and logging. In addition to the final decision and confidence score, the pipeline can generate annotated outputs such as images or videos with overlays, as well as structured logs including per frame metadata and optional alert records. This design supports both quantitative evaluation in Chapter~3 and qualitative inspection during experiments.
+
+% =========================================================
+\subsection{Inference Configuration (Key Parameters)}
+
+To support reproducibility, Table~\ref{tab:inference_cfg} summarises the key parameters that control filtering and cropping in the staged pipeline. These values can be adjusted depending on whether the system should favour recall or precision.
+
+\begin{table}[H]
+\centering
+\setstretch{1.3}
+\small
+\begin{tabularx}{\textwidth}{@{} >{\bfseries}l X @{}}
+\toprule
+\textnormal{\textbf{Item}} & \textbf{Description (Example Setting)} \\
+\midrule
+Stage 1 person threshold & Person box confidence threshold (e.g., $0.25 - 0.40$) \\
+Person crop expansion    & Expand person bounding box by a margin to include hands and face context (e.g., $10\% - 20\%$ per side) \\
+Stage 2 candidate threshold & Candidate confidence threshold (e.g., $0.25 - 0.35$) \\
+Small-box filtering      & Remove candidate boxes below a minimum size (e.g., minimum area or width and height) \\
+Candidate crop padding   & Add padding around candidate crops for verification context (e.g., $10 - 30$ pixels or $5\% - 10\%$) \\
+Stage 3 decision threshold & Verifier probability threshold to confirm \textit{smoke} (e.g., $0.90$) \\
+\bottomrule
+\end{tabularx}
+\caption[Inference parameters]{Key inference parameters controlling cropping and filtering in the staged pipeline.}
+\label{tab:inference_cfg}
+\end{table}
+
+% =========================================================
+\section{Dataset and Labeling}
+
+Cigarette centric recognition is difficult in real scenes because the target is small, visually ambiguous, and highly dependent on context. Many ordinary objects can resemble cigarettes when viewed at small scale or under partial occlusion, especially when they appear near the mouth or hands. To support the proposed staged pipeline, the dataset is organised so that region proposal and final semantic verification are learned separately.
+
+\subsection{Dataset Overview}
+
+Our pipeline requires curated data for both high recall candidate generation and precise verification. To support these roles, we maintain three complementary dataset components: a \textit{smoke} dataset containing positive examples of smoking behaviour, a \textit{no\_smoke} dataset containing hard negative examples, and a cigarette detection dataset with bounding box annotations for Stage 2 proposal learning.
+
+The \textit{smoke} dataset contains images showing smoking behaviour or visible cigarettes across diverse conditions, including different viewpoints, indoor and outdoor scenes, varied lighting, and different cigarette states. Some images show visible smoke trails, while others show the cigarette itself without obvious smoke. This diversity is important because smoking behaviour does not always present the same visual pattern.
+
+The \textit{no\_smoke} dataset is intentionally designed as a hard negative collection rather than a set of random background images. It contains look alike objects and gestures such as pens, straws, chopsticks, toothbrushes, fingers near the mouth, and other patterns that frequently cause false alarms in simpler systems. This makes the negative class far more informative for training the final verifier.
+
+The cigarette detection dataset provides bounding box annotations to train Stage 2 as a proposal generator. This stage prioritises high recall, while Stage 3 is responsible for finer discrimination. The separation is deliberate: Stage 2 learns to find candidate regions, and Stage 3 learns to reject confusing patterns that remain after candidate generation.
+
+\subsubsection{Data Collection and Curation}
+
+Our dataset combines real world and synthetic images in order to improve diversity and visual coverage. Real world images are collected from online sources and practical environments, preserving realistic variations in lighting, background clutter, object scale, and camera quality. These images are important because they reflect the visual complexity likely to appear during actual use.
+
+To supplement real images, we also generate synthetic data using modern text to image models. The purpose of synthetic data is not to replace real data, but to increase diversity and cover situations that are more difficult to collect at scale. Prompts are carefully designed so that the generated images preserve realistic hand to mouth context, plausible cigarette placement, and appropriate object scale. Negative prompts and manual filtering are used to remove implausible samples or outputs with severe artifacts.
+
+The collection strategy aims to cover multiple dimensions of variation. Real images are selected across indoor and outdoor settings, multiple times of day, a range of lighting conditions, and a variety of viewpoints. Synthetic generation is guided by similar diversity goals so that the dataset is not dominated by one narrow visual pattern. In this way, synthetic data acts as a diversity booster while real data anchors the training distribution to realistic scenes.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/dataset_real_vs_synth.png}
+  \captionsetup{justification=centering}
+  \caption[Dataset examples: real vs synthetic]{Illustrative examples of real world images and synthetic images used to improve diversity and robustness.}
+  \label{fig:dataset_real_vs_synth}
+\end{figure}
+
+\subsubsection{Dataset Composition and Hard Negative Design}
+
+The smoke subsystem contains positive samples spanning indoor and outdoor scenes, daytime and nighttime conditions, and multiple viewpoints. It includes different cigarette states such as actively burning cigarettes with visible smoke, cigarettes held between fingers, cigarettes near the mouth during inhalation, and cigarettes captured under partial occlusion. Hand poses, body poses, and viewing angles are also varied so that the system does not overfit to one common posture.
+
+Environmental diversity is also considered. Indoor scenes include simple controlled backgrounds as well as cluttered environments with mixed light sources. Outdoor scenes include direct sunlight, diffuse lighting, and low light conditions. Background complexity varies from clean, isolated compositions to crowded scenes with multiple objects and visual distractions. This diversity helps the models learn more robust features for real world use.
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/smoke_1.png}
+    \caption{Positive sample 1}
+    \label{fig:smoke_1}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.48\textwidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/smoke_2.png}
+    \caption{Positive sample 2}
+    \label{fig:smoke_2}
+  \end{subfigure}
+
+  \captionsetup{justification=centering}
+  \caption[Smoke samples]{Representative samples from the smoke dataset across different lighting conditions and viewpoints.}
+  \label{fig:smoke_examples}
+\end{figure}
+
+In contrast, the \textit{no\_smoke} subsystem is built as a targeted hard negative collection. Its purpose is to expose the system to the main sources of false positives rather than to easy negatives. Through preliminary analysis, we identified several recurring categories of confusing patterns.
+
+The first category contains cylindrical objects held near the mouth, including pens, pencils, markers, and styluses. The second contains thin elongated objects such as straws, chopsticks, and toothpicks. The third includes food items that may resemble cigarettes under certain poses. Another important category contains hand to mouth gestures without any object, such as fingers touching the lips or hands briefly covering the mouth. We also include cases involving reflections, shadows, bright thin edges, blur, and compression artifacts that may produce cigarette like shapes under difficult conditions.
+
+By designing the negative set in this way, the verification stage is encouraged to learn subtle discriminative cues rather than relying only on elongated shape. This is essential because a high recall candidate detector will naturally produce ambiguous proposals. Hard negatives therefore play a central role in making the final decision stage useful.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/hard_negative.png}
+  \captionsetup{justification=centering}
+  \caption[Hard negatives]{Hard negative samples from the \textit{no\_smoke} dataset, including look alike objects and gestures near the mouth or hands.}
+  \label{fig:no_smoke_examples}
+\end{figure}
+
+For each hard negative category, we aim to maintain sufficient representation so that the model learns robust distinctions. The category distribution is informed by the most frequent failure patterns observed in earlier experiments. This targeted hard negative design improves the ability of the verifier to reject confusing candidates that would otherwise pass through a simpler pipeline.
+
+\subsubsection{Annotation Strategy and Quality Assurance}
+
+Each stage of the pipeline requires annotation aligned with its objective. Stage 1 uses a standard YOLO based person detector restricted to the \textit{person} class, so it functions primarily as a region selection mechanism and does not require cigarette specific labels from our custom data.
+
+Stage 2 acts as a high coverage candidate detector. It is trained on images with cigarette bounding box annotations. These boxes are drawn to enclose the cigarette as consistently as possible while keeping background inclusion limited. When a cigarette is partially occluded, the annotation is estimated to approximate the full physical extent of the object, provided that enough visual evidence is available to support a reliable label.
+
+The bounding box annotation process follows clear guidelines. Boxes are drawn around the full visible cigarette with a small margin for detection stability. When the object is partially hidden by fingers or nearby objects, annotators estimate the full extent from the visible portion and typical geometry. In extremely ambiguous cases where too little is visible, the instance may be omitted to avoid introducing noisy supervision. If multiple cigarettes appear in the same image, each visible instance receives an individual bounding box.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth]{images/labeling_bbox_policy.png}
+  \caption[Bounding-box labeling policy]{Bounding box labeling policy for candidate detection. Boxes enclose cigarette instances consistently, including partially occluded cases when supported by sufficient visual evidence.}
+  \label{fig:labeling_bbox_policy}
+\end{figure}
+
+For Stage 3 verification, data is organised in a binary classification structure with \texttt{smoke} and \texttt{no\_smoke} classes. Positive crops are taken from smoking images, while negative crops are taken from the hard negative dataset. The crops are padded to preserve local human context, such as nearby hand position, mouth region, and background cues. This is important because the verifier should not rely only on the shape of the object; it should also use contextual information to distinguish real smoking cues from confusing look alike patterns.
+
+Quality assurance is performed through multiple review passes. Initial annotations follow written guidelines and visual examples. A subset of data is independently reviewed, and disagreements are resolved through discussion. For the detection dataset, overlap based agreement such as Intersection over Union can be used to identify inconsistent boxes. Cases with weak agreement are reviewed again to reduce label noise.
+
+Annotations for Stage 2 follow the standard YOLO format, with one text file per image containing normalized coordinates in the form \texttt{<class\_id> <x\_center> <y\_center> <width> <height>}. For Stage 3, the data is organised in standard train, validation, and test folders for the two classes.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{3.2cm}p{4.6cm}p{3.2cm}p{2.2cm}@{}}
+\toprule
+\textbf{Dataset} & \textbf{Purpose (pipeline stage)} & \textbf{Annotation} & \textbf{Split} \\
+\midrule
+Smoke (positive) & Stage 2 candidate proposal; Stage 3 verifier (positive class) & Class label / box source & 80/10/10 \\
+No\_smoke (hard negatives) & Stage 3 verifier (negative class) & Class label & 80/10/10 \\
+\bottomrule
+\end{tabular}
+\captionsetup{justification=centering}
+\caption{Datasets used in the multi stage system.}
+\label{tab:dataset_overview}
+\end{table}
+
+\subsubsection{Data Augmentation and Preprocessing}
+
+In addition to the base dataset, we apply augmentation strategies during training to improve robustness and generalisation. Augmentations are selected to preserve semantic meaning while increasing visual diversity.
+
+Geometric transformations include random horizontal flipping, moderate rotation, and limited scaling. These help the models handle changes in viewing angle and object size. Photometric transformations include brightness adjustment, contrast variation, and colour jitter, which improve robustness to different lighting conditions and camera characteristics. Mild Gaussian blur is also applied in order to simulate focus variation and motion related degradation.
+
+For the detection dataset used in Stage 2, augmentations are applied at image level with the corresponding transformation of bounding boxes. Mosaic augmentation is used to increase scene diversity and improve small object detection. Mixup may also be applied in moderation to regularise the detector and reduce overfitting.
+
+For the verification dataset used in Stage 3, augmentation is kept more conservative. Since the classifier must learn subtle discriminative cues, overly strong transformations may destroy useful information. Moderate blur, cutout, and realistic appearance variations are more appropriate because they preserve the fine details needed to distinguish cigarettes from confusing objects.
+
+Preprocessing ensures consistent input dimensions and normalisation. Detection images are commonly resized to 640 \(\times\) 640, while verification crops use resolutions such as 224 \(\times\) 224 or 256 \(\times\) 256 depending on the classifier. Pixel values are normalised according to model requirements, including ImageNet statistics when transfer learning is used.
+
+\subsubsection{Train/Validation/Test Split and Leakage Prevention}
+
+We apply an 80/10/10 split for training, validation, and testing across both the \textit{smoke} and \textit{no\_smoke} datasets. The split follows two strict rules. First, sampling is stratified as much as possible to maintain representative coverage across the splits. Second, if frames originate from a video source, all frames from the same video are kept within a single split to avoid data leakage.
+
+This second rule is especially important because neighbouring video frames are often visually very similar. If such frames were distributed across training and testing sets, the resulting evaluation would be overly optimistic and would not reflect genuine generalisation.
+
+We also maintain metadata about data source, environment, and known difficulty factors. This enables later analysis of how performance changes across different subgroups, such as real versus synthetic images or well lit versus low light scenes.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Component} & \textbf{Train} & \textbf{Val} & \textbf{Test} & \textbf{Total} \\
+\midrule
+Smoke (pos)     & 1797 images & 220 images & 221 images & 2238 images \\
+No\_smoke (neg) & 921 images  & 114 images & 114 images & 1140 images \\
+\bottomrule
+\end{tabular}
+\caption{Dataset statistics used in our experiments.}
+\label{tab:dataset_stats_counts}
+\end{table}
+
+\subsubsection{Dataset Limitations and Future Expansion}
+
+Although the current dataset provides useful coverage for smoking detection, several limitations remain. First, the present data mainly focuses on conventional cigarettes and does not yet provide broad coverage of electronic cigarettes or other alternative devices. Second, demographic balance was not fully audited during data collection, so further study is needed to examine fairness across different population groups.
+
+Third, the dataset currently places more emphasis on single person scenarios than on complex crowded scenes with severe occlusion. Finally, temporal behaviour is represented mainly through isolated frames rather than through continuous smoking sequences. Despite these limitations, the current dataset provides a strong basis for training and evaluating the proposed multi stage system. Future expansion should address device diversity, demographic balance, multi person complexity, and temporal modelling.
+
+% =========================================================
+\section{Model and Pipeline Design}
+
+The current system is designed as a multi stage visual pipeline with two practical priorities: reducing false alarms in real scenes and maintaining efficient enough inference for experiments and demonstration. Rather than trying to solve the entire task with one pass over the full frame, the system decomposes the problem into a sequence of smaller decisions. This matches the structure of the task itself, since smoking related cues are small, context dependent, and visually easy to confuse with background clutter or common objects.
+
+\subsection{Rationale for a Multi-stage Pipeline}
+
+We adopt a multi stage design to balance reliability and efficiency. In practice, cigarette like cues are often small, partially occluded, and visually similar to fingers, pens, reflections, or thin bright edges. Running a single detector across the full image typically wastes computation on irrelevant regions and tends to increase false positives.
+
+Our pipeline therefore narrows the search region step by step. It first detects the \textit{person} region to focus on locations where smoking behaviour is likely to occur. It then performs candidate detection on an expanded crop around that person region to search at a finer scale. Finally, a verification classifier makes the binary \textit{smoke/no\_smoke} decision. This final stage acts as a reliability gate and rejects ambiguous candidates that remain after Stage 2.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/pipeline_detail.png}
+  \caption[Multi-stage inference pipeline]{Multi stage inference pipeline used in the current system.}
+  \label{fig:pipeline_detail}
+\end{figure}
+
+\subsection{Stage 1: Person Detection}
+
+The first stage detects \textit{person} regions in each input frame. This stage reduces the search space and ensures that downstream processing focuses on visually relevant areas. Since smoking behaviour is associated with human activity, person detection serves as the natural entry point to the pipeline.
+
+We use a YOLOv11 based detector restricted to the \textit{person} class. The detector operates on the full frame and returns person bounding boxes with confidence scores. Boxes below a confidence threshold are discarded. The retained boxes define the regions of interest for the following stages.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Item} & \textbf{Stage 1 (Person Detection)} \\
+\midrule
+Input & Full frame (image or video frame) \\
+Output & Person bounding boxes and confidence scores \\
+Filtering & Keep boxes with confidence $\geq$ a predefined threshold \\
+Role in pipeline & Defines regions of interest for crop based downstream stages \\
+\bottomrule
+\end{tabular}
+\caption{Stage 1 summary showing inputs, outputs, and basic filtering.}
+\label{tab:stage1_summary}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/Person.png}
+  \captionsetup{justification=centering}
+  \caption[Stage 1 example]{Stage 1 output example. A detected person region is used to restrict the search space for later smoking related analysis.}
+  \label{fig:person_detection_example}
+\end{figure}
+
+\subsection{Stage 2: Candidate Detection on Expanded Person Crops}
+
+After person detection, the system applies candidate detection to an expanded person focused crop. The box is enlarged so that useful context around the hands and face is preserved. This is important because cigarette cues often appear near the boundary of the original person box.
+
+The candidate detector searches for cigarette like objects at a finer scale than would be possible in full frame detection. It produces candidate bounding boxes together with confidence scores. Very small boxes and low confidence candidates are filtered out to reduce obvious noise.
+
+This stage is intentionally tuned for high recall. Its purpose is to propose plausible cigarette like regions rather than to make the final semantic decision.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Item} & \textbf{Stage 2 (Candidate Detection)} \\
+\midrule
+Input & Expanded person crop with added margin around the person box \\
+Output & Candidate boxes for cigarette like cues and confidence scores \\
+Filtering & Remove very small boxes and low confidence candidates \\
+Why needed & Focuses computation and reduces noise from irrelevant thin structures \\
+\bottomrule
+\end{tabular}
+\caption{Stage 2 summary showing expanded crops, candidate proposal, and filtering rules.}
+\label{tab:stage2_summary}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/Person_smoke.png}
+  \captionsetup{justification=centering}
+  \caption[Stage 2 example]{Stage 2 example. A cigarette like candidate is detected inside the expanded person focused region before semantic verification.}
+  \label{fig:candidate_detection_example}
+\end{figure}
+
+\subsection{Stage 3: Verification Classifier (smoke/no\_smoke)}
+
+The final stage verifies whether each candidate region truly corresponds to smoking related evidence. For each Stage 2 candidate, the system performs another crop with additional context padding and sends the result to a binary classifier.
+
+This classifier predicts whether the crop belongs to the \textit{smoke} or \textit{no\_smoke} class. Unlike Stage 2, which is designed to be sensitive and inclusive, Stage 3 is designed to be selective. Its main role is to reject hard false positives caused by look alike objects and gestures.
+
+\subsubsection{Teacher--Student Training for Verification (C-RADIO $\rightarrow$ YOLOv11n-CLS)}
+
+To obtain both strong classification behaviour and efficient inference, we adopt a teacher student strategy for the verification stage. A higher capacity teacher classifier, C RADIO, is first fine tuned on the \textit{smoke/no\_smoke} verification dataset. The teacher is then used to clean noisy labels and support the training of a lighter student classifier, YOLOv11n CLS.
+
+This design allows the final verifier to benefit from the teacher's stronger decision quality while keeping inference fast enough for practical use and demonstration.
+
+\paragraph{Teacher (C-RADIO) fine-tuning.}
+We fine tune C RADIO on the verification dataset using a compact classification head on top of the backbone features. The model outputs two classes, \textit{smoke} and \textit{no\_smoke}. The training configuration is summarised in Table~\ref{tab:cradio_train_cfg}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{4.2cm}p{8.2cm}@{}}
+\toprule
+\textbf{Item} & \textbf{Setting} \\
+\midrule
+Input size & 416 \\
+Batch size & 8 \\
+Optimizer & AdamW \\
+Learning rate & $1 \times 10^{-4}$ \\
+Weight decay & 0.01 \\
+Epochs & 10 \\
+Warmup & 0.1 \\
+Dropout (head) & 0.3 \\
+Head structure & Linear(1280$\rightarrow$512) + ReLU + Dropout + Linear(512$\rightarrow$2) \\
+\bottomrule
+\end{tabular}
+\captionsetup{justification=centering}
+\caption{Teacher (C-RADIO) fine tuning configuration for the \textit{smoke/no\_smoke} verification task.}
+\label{tab:cradio_train_cfg}
+\end{table}
+
+\paragraph{Confidence based pseudo-labeling (label cleaning).}
+We apply pseudo labeling to clean training labels using the following rule:
+\begin{quote}
+\textbf{Rule:} if teacher confidence $\geq 0.90$, replace the original label with the teacher prediction; otherwise keep the original label.
+\end{quote}
+
+Pseudo labeling is applied only to the training split. Validation and test splits remain unchanged so that evaluation is not artificially improved.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{4.2cm}p{8.2cm}@{}}
+\toprule
+\textbf{Pseudo-labeling item} & \textbf{Design choice} \\
+\midrule
+Applied split & Train only \\
+Confidence threshold & 0.90 \\
+Motivation & Reduce noisy labels while preserving uncertain cases \\
+Expected effect & Better calibration and fewer hard false positives in the student model \\
+\bottomrule
+\end{tabular}
+\captionsetup{justification=centering}
+\caption{Pseudo labeling policy used to clean the verifier training set.}
+\label{tab:pseudo_label_policy}
+\end{table}
+
+\paragraph{Student training (YOLOv11n-CLS).}
+After label cleaning, the student classifier is trained using the cleaned verification data. YOLOv11n CLS is selected because it offers a good balance between accuracy and inference cost. In the final pipeline, the student model is the default verifier for practical runs, while the teacher can still be used for debugging or additional analysis.
+
+% =========================================================
+\section{Implementation: Training and Inference Pipeline}
+
+\subsection{Training Workflow (High-level)}
+
+Figure~\ref{fig:training_workflow} summarises the training workflow for the multi stage pipeline, including dataset preparation, stage wise training, validation, checkpoint selection, and weight export.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/Training_workflow.png}
+  \captionsetup{justification=centering}
+  \caption[Training workflow overview]{Training workflow overview for the multi stage pipeline, including dataset preparation, stage wise training, validation, checkpoint selection, and weight export.}
+  \label{fig:training_workflow}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Training element} & \textbf{What we record / decide} \\
+\midrule
+Data split policy & Train/Val/Test split with leakage prevention across splits \\
+Stage-wise training & Person detector, candidate detector, and verification classifier \\
+Label cleaning (verifier) & Teacher confidence $\geq 0.90$ $\Rightarrow$ replace label; otherwise keep the original label \\
+Validation criteria & Metrics per stage together with qualitative sanity checks \\
+Checkpoint selection & Best model selected using validation performance \\
+Export & Final weights for inference, with optional ONNX export for deployment \\
+\bottomrule
+\end{tabular}
+\caption{Training workflow decisions and recorded items at a high level.}
+\label{tab:training_workflow_summary}
+\end{table}
+
+\subsection[Inference Workflow]{Inference Workflow (Stage-wise Execution)}
+
+While training is conducted stage by stage, inference is executed as a unified pipeline that receives an input image or video and returns a final \textit{smoke/no\_smoke} decision together with optional visual and structured outputs. Figure~\ref{fig:inference_workflow} summarises the runtime inference flow.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.90\textwidth]{images/Inference_workflow.png}
+  \captionsetup{justification=centering}
+  \caption[Inference workflow (runtime)]{Runtime inference workflow of the multi stage pipeline: person detection, candidate proposal on expanded crops, candidate verification, and logging/export.}
+  \label{fig:inference_workflow}
+\end{figure}
+
+\paragraph{Step 1: Input decoding and frame sampling.}
+For image based inference, the pipeline reads a single frame and standardises colour format and resolution if needed. For video based inference, the video stream is decoded and processed frame by frame. When runtime constraints are important, an optional frame sampling strategy can be applied.
+
+\paragraph{Step 2: Stage~1 person detection (ROI selection).}
+The person detector runs on the full frame and returns person boxes with confidence scores. Only boxes above a threshold are retained. Each selected person box is expanded by a margin so that the next stage can access the surrounding hands and face context.
+
+\paragraph{Step 3: Stage~2 candidate detection (high recall proposals).}
+Within each expanded person crop, the candidate detector proposes cigarette like regions. Candidates are filtered by confidence and minimum size. This stage is intentionally tuned toward recall so that potentially important cues are not missed too early.
+
+\paragraph{Step 4: Stage~3 verification (final decision gate).}
+Each remaining candidate is cropped again with context padding and passed to the verification classifier. The classifier outputs \(p(\textit{smoke})\). Candidates with \(p(\textit{smoke}) \geq \tau\) are treated as verified smoking cues. At frame level, the final decision can be derived from the verified cues using a simple aggregation rule.
+
+\paragraph{Step 5: Output generation and reporting.}
+The pipeline returns the final label and confidence score, and can also export annotated media together with structured logs for later inspection and evaluation.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{3.6cm}p{9.1cm}@{}}
+\toprule
+\textbf{Inference step} & \textbf{Key operations (what happens)} \\
+\midrule
+Input handling & Read image or decode video; optional frame sampling; standardise format \\
+Stage~1 (Person) & Detect persons on the full frame; filter by confidence; expand bounding box margin \\
+Stage~2 (Candidate) & Detect cigarette like candidates in the expanded crop; filter by confidence and size \\
+Stage~3 (Verify) & Crop candidates with padding; compute \(p(\textit{smoke})\); apply threshold decision \\
+Aggregation & Frame level decision; optional video level rule such as any frame or time window \\
+Outputs & Return label and confidence; optional annotated media and structured logs \\
+\bottomrule
+\end{tabular}
+\caption{Stage wise inference workflow and key operations.}
+\label{tab:inference_workflow_steps}
+\end{table}
+
+\subsection{Inference Modes}
+
+To support both experimentation and demonstration, the pipeline implements several inference modes that differ mainly in input type, runtime constraints, and output format.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{3.0cm}p{3.0cm}p{4.0cm}p{2.8cm}@{}}
+\toprule
+\textbf{Mode} & \textbf{Input} & \textbf{Typical usage} & \textbf{Notes} \\
+\midrule
+Image demo & Single image & Quick validation and qualitative inspection & Fast \\
+Video offline & Video file & Report experiments and visual evaluation & Export MP4 \\
+Streaming (RTSP) & Live stream & Prototype for real time scenarios & Throughput oriented \\
+Batch evaluation & Folder or file list & Compute metrics on curated sets & Reproducible \\
+\bottomrule
+\end{tabular}
+\caption{Inference modes supported by the pipeline service.}
+\label{tab:inference_modes}
+\end{table}
+
+\paragraph{Teacher vs. student verifier selection.}
+For practical or demonstration oriented runs, we primarily use the distilled student verifier, YOLOv11n CLS, because of its lower latency. For debugging, analysis, or label cleaning, the teacher model C RADIO can be used instead. This switch affects only the final verification stage and does not change Stage 1 or Stage 2.
+
+\subsection{Outputs and Logging}
+
+In addition to the final binary decision, the pipeline can generate multiple output artifacts that support debugging, report writing, and reproducibility.
+
+\paragraph{Return payload to the client.}
+The returned response may contain the predicted label, confidence score, and optional metadata such as the number of detected persons, the number of candidates, and runtime statistics.
+
+\paragraph{Annotated visual outputs.}
+For image mode, the pipeline can save an annotated image with person boxes, candidate boxes, and verified cues. For video mode, it can export an annotated video showing frame level detections and the final decision process.
+
+\paragraph{Structured logs.}
+For reproducibility, the pipeline writes structured logs such as JSONL or CSV files containing per frame information including timestamp or frame index, person detections, candidate boxes, verification scores, and the final decision. These logs support later error analysis and system debugging.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}p{3.4cm}p{4.6cm}p{4.4cm}@{}}
+\toprule
+\textbf{Output artifact} & \textbf{Format} & \textbf{Purpose} \\
+\midrule
+Client response & JSON & Display label, confidence, and metadata \\
+Annotated image & PNG/JPG & Visual inspection for image based runs \\
+Annotated video & MP4 & Qualitative evaluation and presentation \\
+Frame-level log & JSONL/CSV & Debugging, error analysis, and reproducibility \\
+Alert summary (optional) & JSON/CSV & Video level summary of verified timestamps \\
+\bottomrule
+\end{tabular}
+\caption{Outputs produced by the inference pipeline for different modes.}
+\label{tab:inference_outputs}
+\end{table}
+
+\paragraph{Directory structure (recommended).}
+To keep outputs organised, we adopt a consistent directory structure such as \texttt{outputs/run\_id/}, containing \texttt{media/} for annotated images or videos and \texttt{logs/} for JSONL or CSV records. This convention simplifies debugging and helps preserve evidence used in the report.
