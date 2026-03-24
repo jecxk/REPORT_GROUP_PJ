@@ -1,0 +1,120 @@
+\chapter{Stage 2 - Cigarette Candidate Detection}
+
+Following the localization of human subjects, Stage 2 acts as a high-recall proposal generator, rigorously scanning the expanded person crops to identify potential cigarette candidates using an object detection model.
+
+\section{Methodology}
+
+The core methodology of this stage revolves around utilizing a highly optimized, single-stage object detection architecture (YOLOv11n) configured explicitly for small-object recognition. Unlike the macro-level detection in Stage 1, Stage 2 faces the challenge of identifying extremely small features (cigarettes) against complex backgrounds (clothing textures, background structures).
+
+To achieve this, the network architecture leverages feature pyramid networks (FPN) to extract multi-scale semantic representations. The most critical methodological adaptation lies in the custom loss function weighting. To force the neural network to prioritize tight and accurate bounding box coordinates over simple classification, the training objective minimizes three distinct loss components:
+
+\begin{enumerate}
+    \item Box Loss (CIoU): Heavily weighted (Gain = 7.5) to penalize inaccurate bounding box coordinates and enforce strict spatial overlap with the ground truth.
+    \item Class Loss (BCE): Reduced (Gain = 0.5), as this stage only proposes a single object class, making classification secondary to localization.
+    \item DFL Loss (Distribution Focal Loss): Applied (Gain = 1.5) to treat the bounding box boundaries as a general distribution, refining the precision of the predicted edges.
+\end{enumerate}
+
+\section{Data Pre-processing and Augmentation}
+
+The cigarette detection task is particularly challenging due to the extremely small size of the target object and frequent occlusion by hands or facial regions. In many cases, cigarette instances occupy only a tiny fraction of the cropped image, making them difficult to distinguish from background textures.
+
+Additionally, the dataset presents an inherent imbalance between foreground (cigarette) and background regions, as most spatial locations do not contain relevant objects. This imbalance necessitates careful training design to ensure that the model maintains high recall without being overwhelmed by negative samples.
+While the general dataset labeling principles were established in Chapter 2, Stage 2 requires specific data transformations before the images are fed into the neural network.
+
+Input Formatting: The raw input for this stage consists exclusively of the expanded person crops generated from Stage 1. To preserve the fine-grained edge details crucial for small object detection, all input images are resized to a high resolution of $800 \times 800$ pixels using bilinear interpolation.
+
+Advanced Spatial Augmentation: To enhance model robustness against real-world surveillance noise and prevent overfitting, an aggressive, stage-specific augmentation pipeline is dynamically applied during training:
+
+\begin{itemize}
+    \item Mosaic Augmentation: This technique combines four randomly selected training images into a single composite grid. This forces the model to recognize cigarettes at varying object scales and exponentially enriches contextual diversity. However, to prevent the model from learning unrealistic edge artifacts, a Close Mosaic strategy is implemented, disabling this augmentation during the final 10 epochs.
+    \item Mixup Augmentation: With an alpha parameter of $\alpha = 0.2$, pairs of images are mathematically blended. This regularizes the network and reduces its reliance on specific background patterns.
+    \item Photometric Adjustments: Random brightness scaling ($\pm 30\%$), contrast modifications, and HSV color jitter are utilized to simulate diverse lighting conditions, ranging from harsh sunlight to indoor shadows.
+\end{itemize}
+
+The candidate detector is trained using a standard YOLO-based optimization setup. We employ stochastic gradient descent (SGD) with momentum or Adam optimizer depending on the experiment configuration. The learning rate is initialized in the range of $10^{-3}$ to $10^{-2}$ and scheduled using cosine decay or step decay.
+
+The model is trained for approximately 50–100 epochs with a batch size determined by GPU memory constraints. Data augmentation plays a critical role in improving robustness, including mosaic augmentation, random scaling, horizontal flipping, and color jittering. These augmentations help the detector generalize to small object variations, different lighting conditions, and background clutter.
+
+\section{Training Configuration}
+
+The YOLOv11n architecture was selected to optimize inference speed, fulfilling real-time processing constraints. The network leveraged transfer learning, initializing weights from a model pre-trained on the dataset to reuse low-level feature representations like edges and textures.
+
+The training protocol spanned 100 epochs with a batch size of 16. A warmup learning rate scheduler was applied for the first 3 epochs, starting at a reduced learning rate to stabilize early weight updates and prevent gradient explosion.
+
+\section{Experimental Setup}
+
+The experimental environment utilized an NVIDIA GeForce RTX 3060 GPU (12GB VRAM), PyTorch, and the Ultralytics YOLO framework. The performance of the candidate detector was rigorously evaluated using standard Object Detection metrics:
+
+\begin{itemize}
+    \item Intersection over Union (IoU): Evaluates the spatial overlap between the predicted bounding box and the ground truth.
+    \begin{equation}
+        \text{IoU} = \frac{\text{Area of Overlap}}{\text{Area of Union}}
+    \end{equation}
+    
+    \item Precision (P) and Recall (R): Based on True Positives (TP), False Positives (FP), and False Negatives (FN).
+    \begin{equation}
+        P = \frac{TP}{TP + FP}, \quad R = \frac{TP}{TP + FN}
+    \end{equation}
+    
+    \item mean Average Precision (mAP): The area under the Precision-Recall curve.
+    \begin{equation}
+        \text{mAP} = \int_{0}^{1} p(r) \, dr
+    \end{equation}
+\end{itemize}
+
+\section{Results and Evaluation}
+At an IoU threshold of 0.45, detections that exceed this overlap criterion are counted as correct. The normalized confusion matrix indicates strong recognition behaviour for the Smoke class, with a True Positive Rate of approximately 0.87. This suggests that the candidate detector is sufficiently reliable to support the final verification stage.
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{images/confusion_matrix_normalized.png}
+    \caption{Normalized confusion matrix for the candidate detector.}
+    \label{fig:conf_matrix}
+\end{figure}
+
+During the validation phase, the non-maximum suppression (NMS) algorithm was utilized as a core post-processing technique to filter out overlapping predictions, retaining only the bounding box with the highest confidence score.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Performance Comparison Across Key Training Phases}
+    \label{tab:training_phases}
+    \begin{tabular}{ccccccc}
+        \toprule
+        \textbf{Epoch} & \textbf{Phase} & \textbf{Box Loss (val)} & \textbf{mAP@50} & \textbf{Precision} & \textbf{Recall} & \textbf{LR} \\
+        \midrule
+        1 & Warmup & 2.143 & 0.250 & 0.410 & 0.223 & 0.00066 \\
+        40 & Acceleration & 1.350 & 0.810 & 0.820 & 0.750 & $\sim$0.0005 \\
+        89 & Fine-tuning & 1.146 & 0.894 & 0.886 & 0.888 & 0.00025 \\
+        90 & Peak & 1.169 & 0.899 & 0.891 & 0.876 & 0.00023 \\
+        91 & Post-Peak & 1.216 & 0.875 & 0.881 & 0.864 & 0.00021 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The training process demonstrated clear convergence, establishing Epoch 90 as the optimal checkpoint before the onset of overfitting. Quantitatively, the final candidate detector achieved an impressive mAP@50 of 0.899, successfully detecting approximately 90\% of cigarette instances under standard surveillance conditions. The stricter mAP@50-95 metric reache 0.428, proving the efficacy of the Box Loss weighting in ensuring tight bounding box precision for minuscule objects.
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/BoxF1_curve}
+        \caption{F1-score versus confidence threshold for the cigarette detector.}
+        \label{fig:f1_curve}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/BoxPR_curve}
+        \caption{Precision--Recall curve for the cigarette detector.}
+        \label{fig:pr_curve}
+    \end{minipage}
+\end{figure}
+
+The F1-score curve reaches its maximum at a confidence threshold of approximately 0.526. This is a useful operating point because it balances precision and recall for Stage 2 candidate generation. Since the detector is followed by a verification classifier, the threshold is not chosen to maximize precision alone. Instead, it must retain enough recall so that true smoking cues are not removed too early.
+
+
+Despite strong quantitative performance, the detector produces false positives in several challenging scenarios. Common failure cases include cylindrical objects such as pens, straws, and chopsticks, as well as fingers positioned near the mouth. These objects share similar geometric features with cigarettes, making them difficult to distinguish at the detection stage.
+
+Such errors are expected due to the high-recall design objective and further justify the need for a dedicated verification classifier in Stage 3.
+
+
