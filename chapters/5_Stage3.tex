@@ -1,0 +1,188 @@
+\chapter{Stage 3 - Verification Classifier}
+
+While Stage 2 of the pipeline achieves exceptional recall in proposing bounding boxes around potential cigarette candidates, it inevitably generates visually similar false positives. This occurs because the target object (a cigarette) is extremely small and lacks distinct geometric complexity, making it highly susceptible to visual aliasing with background artifacts. Stage 3 serves as the final, stringent semantic decision gate. Its singular objective is to verify whether the cropped candidate genuinely contains a cigarette (the \texttt{smoke} class) or constitutes a confusing look-alike object (the \texttt{no\_smoke} class).
+
+\section{Methodology}
+
+The core methodology of this stage represents a paradigm shift from spatial Object Detection (localization) to fine-grained binary Image Classification (semantic reasoning). To balance the conflicting demands of extremely high discriminative accuracy and ultra-low inference latency suitable for edge deployment, a Teacher-Student Knowledge Distillation strategy is structurally adopted.
+
+\subsection{Architectural Framework: Teacher vs. Student}
+
+To establish an impenetrable decision boundary, a high-capacity teacher classifier, denoted as C-RADIO, is employed. This architecture acts as an overarching deep feature extractor. To prevent this highly parameterized model from overfitting on a constrained binary classification task, a custom classification head was mathematically engineered. The high-dimensional feature map output is passed through a Global Average Pooling (GAP) layer, followed by a dense projection sequence:
+\begin{equation}
+    \text{FeatureMap} \xrightarrow{\text{GAP}} \mathbb{R}^{1280} \xrightarrow{\text{Linear}} \mathbb{R}^{512} \xrightarrow{\text{ReLU}} \text{Dropout}(p=0.3) \xrightarrow{\text{Linear}} \mathbb{R}^{2}
+\end{equation}
+
+Deploying the C-RADIO model directly into a continuous, real-time video surveillance pipeline is computationally prohibitive. Therefore, the YOLOv11n-CLS (Nano Classification) architecture was selected as the Student model. As demonstrated in Table \ref{tab:complexity_comparison}, the Student model requires only a fraction of the parameters and Floating Point Operations (FLOPs) compared to the Teacher, achieving the high FPS required for real-time inference.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Computational Complexity Comparison: Teacher vs. Student Architectures}
+    \label{tab:complexity_comparison}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Model Role} & \textbf{Architecture} & \textbf{Parameters} & \textbf{Inference Latency (ms/img)} \\
+        \midrule
+        Teacher Gate & C-RADIO & $\sim 25.0$ M & $\sim 45.0$ ms \\
+        Student Gate & YOLOv11n-CLS & $\sim 1.5$ M & $\mathbf{\sim 3.2}$ \textbf{ms} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Mathematical Formulation of Distillation}
+
+We utilize a Confidence-Based Hard Pseudo-Labeling distillation approach to filter human annotation noise. For a given training image $x_i$, the Teacher outputs a softmax probability distribution $P_{\text{teacher}}(y | x_i)$. A strict confidence threshold $\tau = 0.90$ is mathematically applied to generate definitive pseudo-labels $\hat{y}_i$ using an indicator function $\mathbb{I}$:
+\begin{equation}
+    \hat{y}_i = 
+    \begin{cases} 
+      \arg\max_{c \in \{0, 1\}} P_{\text{teacher}}(y=c | x_i), & \text{if } \max_{c} P_{\text{teacher}}(y=c | x_i) \ge \tau \\
+      \text{Discard}, & \text{otherwise}
+    \end{cases}
+\end{equation}
+The Student is then trained from scratch by minimizing the Binary Cross-Entropy (BCE) loss against these highly confident, cleaned pseudo-labels.
+
+\section{Data Handling and Augmentation Strategies}
+
+Dataset Characteristics: The verification dataset is constructed as a binary classification problem with two classes: smoke and no\_smoke. To improve robustness, the dataset is deliberately enriched with hard negative samples that closely resemble smoking behavior. Compared to Stage 2, this dataset emphasizes semantic ambiguity rather than spatial complexity, making fine-grained discrimination the primary challenge.
+
+Feeding a tightly cropped white cylinder into the network strips away the necessary context required to distinguish a genuine cigarette from an identically shaped white straw. Therefore, specific data transformations are applied exclusively for Stage 3.
+
+\subsection{Taxonomy of Hard Negatives}
+To forge an exceptionally robust decision boundary, the \texttt{no\_smoke} class was subjected to a rigorous Hard-Negative Mining strategy, categorically incorporating six confusing semantic groups:
+\begin{enumerate}
+    \item Cylindrical Stationery: White pens, pencils, and markers held near the mouth.
+    \item Dining Utensils: Thin elongated objects such as straws, chopsticks, and toothpicks.
+    \item Consumables: Elongated food items like french fries or breadsticks.
+    \item Anatomical Gestures: Bare fingers touching the lips or resting on the chin.
+    \item Optical Illusions: Specular reflections and hard shadows creating elongated artifacts.
+    \item Sensor Artifacts: Motion blur trails resembling smoke.
+\end{enumerate}
+
+\subsection{Contextual Crop Padding Technique}
+The candidate bounding box $(x_c, y_c, w, h)$ proposed by Stage 2 is geometrically expanded prior to the actual image cropping operation. An expansion scalar $\gamma \in [1.2, 1.5]$ is applied uniformly:
+\begin{align}
+    w_{\text{crop}} &= \gamma \cdot w \\
+    h_{\text{crop}} &= \gamma \cdot h 
+\end{align}
+This padding systematically encapsulates the mechanical grip of the fingers and the proximity to the labial region. The extracted crops are subsequently resized to $416 \times 416$ pixels using bilinear interpolation.
+
+\subsection{Cutout Augmentation Regularization}
+To prevent the neural network from over-relying on a single dominant visual cue, the \textbf{Cutout} augmentation is applied. For a given image tensor $X \in \mathbb{R}^{C \times H \times W}$, a random rectangular spatial mask $M$ is generated, where pixels within $M$ are set to $0$. The augmented image $X'$ is formulated through element-wise multiplication:
+\begin{equation}
+    X' = X \odot (1 - M)
+\end{equation}
+
+\section{Training Strategy and Loss Dynamics}
+
+The training process was meticulously divided into the Teacher generation phase and the Student distillation phase. Table \ref{tab:teacher_hyperparams} details the specific hyperparameter configuration utilized. The optimization engine utilized AdamW with a decoupled weight decay ($1 \times 10^{-2}$) to severely penalize large weights, coupled with a Cosine Annealing learning rate schedule.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Detailed Optimization Hyperparameters for the Verification Models}
+    \label{tab:teacher_hyperparams}
+    \begin{tabular}{ll|ll}
+        \toprule
+        \textbf{Hyperparameter} & \textbf{Value} & \textbf{Hyperparameter} & \textbf{Value} \\
+        \midrule
+        Input Resolution & $416 \times 416$ pixels & Weight Decay & $0.01$ \\
+        Optimizer & AdamW & Batch Size & 32 \\
+        Base Learning Rate & $1 \times 10^{-4}$ & Momentum ($\beta_1, \beta_2$) & $(0.9, 0.999)$ \\
+        LR Scheduler & Cosine Annealing & Total Epochs & 10 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The Student model demonstrated exemplary convergence characteristics during distillation training. The validation classification loss (\texttt{val/cls\_loss}) dropped exponentially during the early iterations, stabilizing and reaching its absolute optimum near 1.5k training steps at approximately a loss value of 0.024. The absence of a subsequent spike indicates that Cutout augmentation and Dropout successfully prevented severe overfitting.
+
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/val_cls_loss.png}
+  \captionsetup{justification=centering}
+  \caption[Validation loss]{Validation classification loss for the verification stage.}
+  \label{fig:val_cls_loss}
+\end{figure} 
+
+\section{Experimental Setup}
+
+The definitive performance of the classification stage was evaluated on a strictly held-out test set comprising 367 unique images, heavily skewed with challenging edge cases (129 \texttt{no\_smoke} samples and 238 \texttt{smoke} samples). The evaluation framework relied on standard semantic classification metrics derived from True Positives (TP), True Negatives (TN), False Positives (FP), and False Negatives (FN):
+
+\begin{align}
+    \text{Accuracy} &= \frac{TP + TN}{TP + TN + FP + FN} \\
+    \text{Precision} &= \frac{TP}{TP + FP} \\
+    \text{Recall} &= \frac{TP}{TP + FN} \\
+    F1\text{-Score} &= 2 \times \frac{\text{Precision} \times \text{Recall}}{\text{Precision} + \text{Recall}}
+\end{align}
+
+\section{Results and Evaluation}
+
+\subsection{Distillation Efficacy}
+As thoroughly documented in Table \ref{tab:stage3_results}, the highly efficient Student model (YOLOv11n-CLS), leveraging the cleaned pseudo-labels, achieved an outstanding Accuracy of 0.9837, nearly matching the Teacher upper-bound. The exceptionally high Recall metric (0.9958) mathematically guarantees that genuine smoking cues are almost never erroneously discarded by this final gate.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Main Classification Metrics: Distillation Efficacy on the Held-out Test Set ($N=367$)}
+    \label{tab:stage3_results}
+    \begin{tabular}{lcccc}
+        \toprule
+        \textbf{Model Architecture} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} \\
+        \midrule
+        Teacher Upper-Bound & 1.0000 & 1.0000 & 1.0000 & 1.0000 \\
+        \textbf{Student (YOLOv11n-CLS)} & \textbf{0.9837} & \textbf{0.9793} & \textbf{0.9958} & \textbf{0.9875} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Multi-Dimensional Ablation Studies}
+Extensive ablation studies were conducted to validate the designed data processing techniques. As demonstrated in Table \ref{tab:ablation_study}, the complete removal of Contextual Crop Padding severely degrades the model's accuracy to 0.824. The strategic addition of Cutout augmentation consistently refines the F1-Score, ultimately yielding the optimal Proposed Configuration.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Ablation Study on Stage 3 Contextual Augmentation Techniques}
+    \label{tab:ablation_study}
+    \begin{tabular}{lcc|cc}
+        \toprule
+        \textbf{Architectural Configuration} & \textbf{Context Padding} & \textbf{Cutout} & \textbf{Accuracy} & \textbf{F1-Score} \\
+        \midrule
+        Baseline Naive (Tight Crop) & $\times$ & $\times$ & $\sim 0.824$ & $\sim 0.810$ \\
+        Addition of Spatial Context & \checkmark & $\times$ & $\sim 0.951$ & $\sim 0.945$ \\
+        \textbf{Proposed System (Full)} & \checkmark & \checkmark & \textbf{0.9837} & \textbf{0.9875} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Furthermore, a sensitivity analysis on the Teacher's Confidence Threshold ($\tau$) confirms that $\tau=0.90$ is the optimal hyperparameter. A threshold too low ($\tau=0.50$) allows human annotation noise to bleed into the Student's training, while an overly strict threshold ($\tau=0.99$) starves the Student model of challenging training samples.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Sensitivity Analysis on the Pseudo-Labeling Confidence Threshold ($\tau$)}
+    \label{tab:sensitivity_tau}
+    \begin{tabular}{clc}
+        \toprule
+        \textbf{Threshold ($\tau$)} & \textbf{Distillation Effect} & \textbf{Student Accuracy} \\
+        \midrule
+        $\tau = 0.50$ & Retains noise; Student learns ambiguous features. & $\sim 0.925$ \\
+        $\mathbf{\tau = 0.90}$ & \textbf{Optimal balance; cleans noise but retains volume.} & \textbf{0.9837} \\
+        $\tau = 0.99$ & Overly strict; dataset volume drastically reduced. & $\sim 0.958$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+The extremely high recall (0.9958)indicates that the verification classifier almost never rejects true smoking instances, which is crucial for safety-oriented applications. At the same time, the high precision (0.9793) demonstrates that most predicted smoking events are correct, confirming the effectiveness of the hard-negative mining strategy.
+
+This balance between precision and recall ensures that the system minimizes both missed detections and false alarms in practical deployment scenarios.
+
+\subsection{Comprehensive Error Analysis}
+A meticulous breakdown of the Student verifier's confusion matrix is essential for understanding the operational boundaries of the algorithm. As illustrated in figure below, out of 367 challenging images in the test dataset, the model committed exactly 3 True Positives and only 1 False Negative. The small performance gap between the Teacher and Student models suggests that the distilled knowledge successfully transfers high-level semantic understanding into a lightweight architecture. This validates the effectiveness of confidence-based pseudo-labeling as a practical alternative to manual relabeling.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{images/cm_student.png}
+  \captionsetup{justification=centering}
+  \caption[Confusion matrix (student)]{Confusion matrix of the student verification classifier on the test set.}
+  \label{fig:cm_student}
+\end{figure}
+
+The rare False Positives (5 instances) occurred predominantly in situations involving extreme motion blur coupled with an elongated object (e.g., a white pen being rapidly moved away from the mouth). The high-frequency textural details are destroyed by the camera's slow shutter speed, forcing the model to rely entirely on the overall blurry shape. The single False Negative occurred in a scenario of extreme occlusion and poor illumination, highlighting the inherent limitation of purely visual surveillance systems when the line-of-sight is completely obstructed.
+
+Role in the Pipeline: As the final stage in the pipeline, the verification classifier plays a critical role in suppressing false positives generated by Stage 2. While the candidate detector prioritizes recall, this stage emphasizes precision and semantic correctness, ensuring that only highly confident smoking events are retained.

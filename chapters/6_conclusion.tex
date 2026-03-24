@@ -1,0 +1,19 @@
+% =========================
+% V. CONCLUSION
+% =========================
+
+\chapter{Conclusion}
+
+\section{Summary}
+
+This report presented a staged computer vision pipeline for smoking detection in images and videos. Instead of relying on a single detector to solve the full problem at once, the system separates the task into three steps: person detection, cigarette candidate detection within person focused regions, and final verification using a dedicated \textit{smoke/no\_smoke} classifier. This design is well suited to the visual nature of the problem, where the smoking cue is often very small, partially occluded, and easily confused with ordinary objects near the mouth or hands.
+
+The experimental results show that this staged design is effective in practice. The candidate detector provides useful region proposals, while the verification stage plays a key role in reducing false alarms caused by look alike objects and ambiguous local patterns. Together, these stages form a pipeline that is more interpretable and easier to analyse than a one step approach, since failures can be understood in terms of region selection, candidate proposal, or final semantic verification.
+
+Another important contribution of the project lies in dataset construction and labeling. In addition to positive smoking samples, the system was trained with carefully selected hard negative examples, which helped the verification model learn more discriminative visual patterns. The report also described a reproducible workflow from data preparation and training to inference, visual output generation, and structured logging. This makes the current system not only a working prototype, but also a useful foundation for further technical improvement.
+
+\section{Final Remarks}
+
+Overall, the project achieved its main goal of building and evaluating a practical smoking detection pipeline based on computer vision. The results indicate that the verification stage is especially important for stabilising the final decision in difficult cases, particularly when the cigarette cue is small, visually weak, or easily confused with other thin objects. At the same time, the experiments also show that end to end behaviour depends strongly on the quality of candidate proposal and crop construction, not only on classifier accuracy in isolation.
+
+Although the current system already performs well in many clear cases, several directions remain important for future work. The most practical improvements include expanding hard negative coverage, improving candidate proposal for small and partially occluded cigarettes, refining crop and context rules for verification, and introducing lightweight temporal smoothing for video based inference. With these improvements, the current modular design can be extended toward more robust real world usage while still preserving the flexibility to improve each stage independently.
